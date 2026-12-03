@@ -1,3 +1,4 @@
+import { isStorageQuotaError, STORAGE_QUOTA_MESSAGE } from "../../lib/storage-quota";
 /**
  * Support routes — thin assembler.
  *
@@ -105,7 +106,11 @@ export const supportRoutes = new Elysia({
 	const requestId = ctx?.requestId;
 	const routeCtx = ctx ? { method: ctx.method, path: ctx.path } : routeContextFromRequest(request);
 
-	if (error instanceof HttpError) {
+	if (isStorageQuotaError(error)) {
+      set.status = 413;
+      return { success: false, error: STORAGE_QUOTA_MESSAGE, errorCode: "quota_exceeded" };
+    }
+    if (error instanceof HttpError) {
 		emit("warn", {
 			message: "request.error",
 			module: "support",

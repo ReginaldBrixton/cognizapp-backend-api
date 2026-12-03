@@ -1,3 +1,4 @@
+import { FREE_STORAGE_QUOTA_BYTES } from "../../lib/storage-quota";
 import { Elysia } from "elysia";
 
 import { fail, ok } from "../../lib/http";
@@ -130,7 +131,7 @@ export const dashboardRoutes = new Elysia({ prefix: "/api/user", tags: ["dashboa
     );
 
     // ── Storage ─────────────────────────────────────────────────────────────
-    const quotaBytes = Number(storageSummary?.storage_quota_bytes ?? 5368709120);
+    const quotaBytes = Number(storageSummary?.storage_quota_bytes ?? FREE_STORAGE_QUOTA_BYTES);
     const usedBytes = Number(storageSummary?.storage_used_bytes ?? 0);
 
     // ── Sessions ────────────────────────────────────────────────────────────

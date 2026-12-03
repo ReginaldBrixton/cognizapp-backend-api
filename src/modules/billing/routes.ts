@@ -1,3 +1,4 @@
+import { FREE_STORAGE_QUOTA_BYTES } from "../../lib/storage-quota";
 import { Elysia, t } from "elysia";
 import { createHash } from "node:crypto";
 
@@ -22,7 +23,7 @@ const DEFAULT_SUBSCRIPTION_PLANS = [
     currency: "GHS",
     analysisLimitMonthly: 10,
     workspaceLimit: 1,
-    storageQuotaBytes: 1073741824,
+    storageQuotaBytes: FREE_STORAGE_QUOTA_BYTES,
     supportDiscountPercent: 0,
     monthlySupportCredit: 0,
     priorityLevel: 0,

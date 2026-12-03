@@ -81,7 +81,9 @@ export const dashboardRepository = {
   async getStorageSummary(userId: string) {
     const db = getDb();
     const rows = await db`
-      SELECT storage_quota_bytes, storage_used_bytes, storage_tier, subscription_status
+      SELECT app.account_storage_quota_bytes(${userId}) AS storage_quota_bytes,
+        app.account_storage_used_bytes(${userId}) AS storage_used_bytes,
+        storage_tier, subscription_status
       FROM auth.users
       WHERE id = ${userId}
     `;

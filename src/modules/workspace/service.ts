@@ -1,3 +1,4 @@
+import { STORAGE_QUOTA_MESSAGE } from "../../lib/storage-quota";
 import { HttpError } from "../../lib/errors";
 import { getDb } from "../../lib/db";
 import { auditRepository } from "../audit/repository";
@@ -997,8 +998,9 @@ export const workspaceService = {
 
   async getStorageInfo(userId: string, workspaceId: string) {
     const workspace = await this.getWorkspace(userId, workspaceId);
-    const limitBytes = workspace.limits?.maxStorage ?? 1073741824;
     const db = getDb();
+    const [accountStorage] = await db`SELECT app.account_storage_quota_bytes(${userId}) AS quota_bytes, app.account_storage_used_bytes(${userId}) AS used_bytes`;
+    const limitBytes = Number(accountStorage.quota_bytes);
     const rows = await db`
       SELECT *
       FROM (
@@ -1017,6 +1019,8 @@ export const workspaceService = {
         INNER JOIN support_requests r ON r.id = f.request_id
         WHERE r.workspace_id = ${workspaceId}::uuid
           AND r.user_key_id = ${userId}
+          AND f.user_key_id = ${userId}
+          AND f.deleted_at IS NULL
 
         UNION ALL
 
@@ -1128,7 +1132,8 @@ export const workspaceService = {
         uploadedAt: String(row.created_at),
       };
     });
-    const usedBytes = recentFiles.reduce((sum, file) => sum + file.size, 0);
+    // Account usage includes all files (including staged uploads), not just this workspace's preview.
+    const usedBytes = Number(accountStorage.used_bytes);
     return {
       workspaceId,
       driveFolderId: workspace.settings?.driveFolderId ?? "",
@@ -1136,7 +1141,7 @@ export const workspaceService = {
       quotaBytes: limitBytes,
       usedBytes,
       usedPercent:
-        limitBytes > 0 ? Math.round((usedBytes / limitBytes) * 100) : 0,
+        limitBytes > 0 ? Math.round((usedBytes / limitBytes) * 1000) / 10 : 0,
       folderCount: Number(folderStats?.folder_count ?? 0),
       fileCount: recentFiles.length,
       breakdown: Array.from(breakdownMap.values()),
@@ -1162,11 +1167,12 @@ export const workspaceService = {
     additionalBytes: number,
   ) {
     const info = await this.getStorageInfo(userId, workspaceId);
+    if (!Number.isSafeInteger(additionalBytes) || additionalBytes < 0) throw new HttpError(400, "invalid_size", "File size must be a non-negative integer");
     if (
       info.quotaBytes > 0 &&
       info.usedBytes + additionalBytes > info.quotaBytes
     ) {
-      throw new HttpError(402, "quota_exceeded", "quota exceeded");
+      throw new HttpError(413, "quota_exceeded", STORAGE_QUOTA_MESSAGE);
     }
     return { allowed: true };
   },

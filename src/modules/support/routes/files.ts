@@ -185,6 +185,11 @@ export const fileRoutes = new Elysia()
       );
     }
 
+    // Validate the whole batch before writing; the database trigger also guards concurrent writes.
+    const [quota] = await db`SELECT app.account_storage_quota_bytes(${targetUserId}) AS quota_bytes, app.account_storage_used_bytes(${targetUserId}) AS used_bytes`;
+    if (Number(quota.used_bytes) + files.reduce((total, file) => total + file.size, 0) > Number(quota.quota_bytes)) {
+      throw new HttpError(413, "quota_exceeded", "Storage limit reached. Free up space or upgrade your plan before adding more files.");
+    }
     const uploaded = [];
     for (const file of files) {
       const buffer = Buffer.from(await file.arrayBuffer());

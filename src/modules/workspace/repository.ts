@@ -1,3 +1,4 @@
+import { FREE_STORAGE_QUOTA_BYTES } from "../../lib/storage-quota";
 import type { JSONValue } from "postgres";
 
 import { getDb } from "../../lib/db";
@@ -295,7 +296,7 @@ export const workspaceRepository = {
     return {
       maxMembers: 5,
       maxProjects: 10,
-      maxStorage: 1073741824,
+      maxStorage: FREE_STORAGE_QUOTA_BYTES,
       maxApiCallsPerDay: 1000,
       maxAiTokensPerDay: 10000,
     };
@@ -403,7 +404,7 @@ export const workspaceRepository = {
     });
     const storage = db.json({
       tier: "free",
-      quota_bytes: 5368709120,
+      quota_bytes: FREE_STORAGE_QUOTA_BYTES,
       used_bytes: 0,
     });
     const ai = db.json({
@@ -485,7 +486,7 @@ export const workspaceRepository = {
     const limits = db.json({
       maxMembers: 5,
       maxProjects: 10,
-      maxStorage: 1073741824,
+      maxStorage: FREE_STORAGE_QUOTA_BYTES,
       maxApiCallsPerDay: 1000,
       maxAiTokensPerDay: 10000,
       maxDocuments: 100,
