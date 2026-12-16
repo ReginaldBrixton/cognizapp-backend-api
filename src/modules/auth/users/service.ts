@@ -10,7 +10,6 @@ import {
   assertPrivilegedUserCanAuthenticate,
   assertUserCanAuthenticate,
   createAuthenticatedSession,
-  interactiveSessionDays,
   normalizeEmail,
   readHeader,
   getClientIp,
@@ -389,6 +388,10 @@ export const userAuthService = {
       throw new HttpError(401, "session_revoked", "Session has been revoked");
     }
 
+    if (!session.refreshExpiresAt || session.refreshExpiresAt <= new Date()) {
+      throw new HttpError(401, "session_expired", "Session has expired. Please log in again.");
+    }
+
     const currentFingerprint = deviceFingerprint(
       `${readHeader(headers, "user-agent")}${readHeader(headers, "accept-language")}${getClientIp(headers)}`,
     );
@@ -410,10 +413,11 @@ export const userAuthService = {
     if (!user) {
       throw new HttpError(401, "user_not_found", "User not found");
     }
+    assertUserCanAuthenticate(user);
     await assertPrivilegedUserCanAuthenticate(user);
 
     const accessExpiry = new Date(Date.now() + env.jwtAccessExpiryMinutes * 60 * 1000);
-    const refreshExpiry = new Date(Date.now() + interactiveSessionDays() * 24 * 60 * 60 * 1000);
+    const refreshExpiry = session.refreshExpiresAt;
     const accessToken = await signAccessToken({
       userId: user.id,
       sessionId: session.id,

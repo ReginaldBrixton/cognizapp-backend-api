@@ -219,13 +219,13 @@ export const usersAuthRoutes = new Elysia({ prefix: "/api/auth", tags: ["auth"] 
         }
         return response;
       } catch (error) {
-        cookie.refresh_token.remove();
         if (error instanceof HttpError) {
+          if (error.status === 401 || error.status === 403) cookie.refresh_token.remove();
           set.status = error.status;
           return fail(error.message, error.code, error.details);
         }
-        set.status = 401;
-        return fail("Refresh token is invalid or expired", "invalid_refresh_token");
+        set.status = isTransientDbError(error) ? 503 : 500;
+        return fail("Unable to refresh session right now. Please try again.", set.status === 503 ? "service_unavailable" : "internal_error");
       }
     },
     {
