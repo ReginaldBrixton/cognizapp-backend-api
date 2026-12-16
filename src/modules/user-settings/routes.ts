@@ -3,6 +3,7 @@ import { Elysia, t } from "elysia";
 import { HttpError } from "../../lib/errors";
 import { fail, ok } from "../../lib/http";
 import { resolveAuth } from "../auth/middleware";
+import { authRepository } from "../auth/repository";
 import { settingsRepository } from "./repository";
 import { ALLOWED_USER_SECTIONS } from "./types";
 
@@ -11,6 +12,16 @@ type UserSection = (typeof ALLOWED_USER_SECTIONS)[number];
 const READ_ONLY_USER_SECTIONS: string[] = [];
 
 const SectionBody = t.Record(t.String(), t.Unknown());
+
+async function recordSettingsChange(auth: Awaited<ReturnType<typeof resolveAuth>>, sections: string[]) {
+  const profile = sections.includes("profile") || sections.includes("institution");
+  const sessionId = /^[0-9a-f-]{36}$/i.test(auth.sessionId) ? auth.sessionId : null;
+  try {
+    await authRepository.insertActivity(auth.userId, profile ? "profile_update" : "settings_change", profile ? "Updated account profile" : "Updated account settings", sessionId, { sections });
+  } catch (error) {
+    console.warn("[settings] Activity logging failed", error instanceof Error ? error.message : "Unknown error");
+  }
+}
 
 function validateSections(updates: Record<string, unknown>) {
   const invalid = Object.keys(updates).filter(
@@ -84,6 +95,7 @@ export const settingsRoutes = new Elysia({
         throw new HttpError(404, "settings_not_found", "User settings not found");
       }
 
+      await recordSettingsChange(auth, Object.keys(updates));
       return ok({ settings });
     },
     { body: SectionBody },
@@ -112,6 +124,7 @@ export const settingsRoutes = new Elysia({
         throw new HttpError(404, "settings_not_found", "User settings not found");
       }
 
+      await recordSettingsChange(auth, Object.keys(updates));
       return ok({ settings });
     },
     { body: SectionBody },
@@ -153,6 +166,7 @@ export const settingsRoutes = new Elysia({
       if (!settings) {
         throw new HttpError(404, "settings_not_found", "User settings not found");
       }
+      await recordSettingsChange(auth, [section]);
       return ok({ [section]: (settings as Record<string, unknown>)[section] ?? {} });
     },
     { body: SectionBody },
@@ -174,6 +188,7 @@ export const settingsRoutes = new Elysia({
       if (!settings) {
         throw new HttpError(404, "settings_not_found", "User settings not found");
       }
+      await recordSettingsChange(auth, [section]);
       return ok({ [section]: (settings as Record<string, unknown>)[section] ?? {} });
     },
     { body: SectionBody },
