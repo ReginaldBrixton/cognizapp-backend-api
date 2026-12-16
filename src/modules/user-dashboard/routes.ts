@@ -488,12 +488,20 @@ export const dashboardRoutes = new Elysia({ prefix: "/api/user", tags: ["dashboa
    *
    * Logs a single activity event from the client-side activity tracker.
    */
+  .post("/activity/heartbeat", async ({ headers }) => {
+    const auth = await resolveAuth(headers);
+    await authRepository.touchSession(auth.sessionId, auth.userId);
+    return ok({ received: true });
+  })
   .post("/activity/log", async ({ headers, body }) => {
     const auth = await resolveAuth(headers);
     const b = (body ?? {}) as Record<string, unknown>;
     const activityType = String(b.activity_type ?? "custom");
     const description = String(b.description ?? "Activity logged");
-    const sessionId = b.session_id ? String(b.session_id) : null;
+    const sessionId = /^[0-9a-f-]{36}$/i.test(auth.sessionId) ? auth.sessionId : null;
+    if (["login", "logout", "logout_all", "registration", "session_created", "session_revoked", "token_reuse_detected", "device_mismatch", "password_change"].includes(activityType)) {
+      throw new HttpError(400, "invalid_activity_type", "Security events are recorded by the server");
+    }
     const metadata = (b.metadata as Record<string, unknown>) ?? {};
 
     const log = await dashboardRepository.insertAuthActivityLog(

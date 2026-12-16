@@ -41,20 +41,20 @@ export function getDeviceInfo(userAgent: string) {
   let os = "Unknown";
   let type = "desktop";
 
-  if (value.includes("edg/")) browser = "Edge";
+  if (/edg[ea]?\/|edgios\//.test(value)) browser = "Edge";
+  else if (value.includes("crios/")) browser = "Chrome";
+  else if (value.includes("fxios/")) browser = "Firefox";
+  else if (value.includes("opr/")) browser = "Opera";
   else if (value.includes("chrome/")) browser = "Chrome";
   else if (value.includes("firefox/")) browser = "Firefox";
   else if (value.includes("safari/") && !value.includes("chrome")) browser = "Safari";
 
-  if (value.includes("windows")) os = "Windows";
+  if (value.includes("ipad")) { os = "iPadOS"; type = "tablet"; }
+  else if (value.includes("iphone") || value.includes("ipod")) { os = "iOS"; type = "mobile"; }
+  else if (value.includes("android")) { os = "Android"; type = value.includes("mobile") ? "mobile" : "tablet"; }
+  else if (value.includes("windows")) os = "Windows";
   else if (value.includes("mac os")) os = "macOS";
-  else if (value.includes("android")) {
-    os = "Android";
-    type = "mobile";
-  } else if (value.includes("iphone")) {
-    os = "iOS";
-    type = "mobile";
-  } else if (value.includes("linux")) os = "Linux";
+  else if (value.includes("linux")) os = "Linux";
 
   return {
     browser,

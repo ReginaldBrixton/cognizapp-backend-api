@@ -580,6 +580,18 @@ export const authRepository = {
     return rows.map(parseSession);
   },
 
+  async touchSession(sessionId: string, userId: string) {
+    if (!/^[0-9a-f-]{36}$/i.test(sessionId)) return;
+    const db = getDb();
+    await db`
+      UPDATE auth.sessions
+      SET last_active = NOW()
+      WHERE id = ${sessionId} AND user_id = ${userId} AND is_revoked = FALSE
+        AND refresh_expires_at > NOW()
+        AND last_active < NOW() - INTERVAL '30 seconds'
+    `;
+  },
+
   async updateSessionTokens(sessionId: string, accessHash: string, refreshHash: string, accessExpiry: Date, refreshExpiry: Date) {
     const db = getDb();
     await db`
