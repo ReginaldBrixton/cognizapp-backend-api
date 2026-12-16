@@ -114,13 +114,13 @@ async function purgeStaleSessions() {
     SELECT COUNT(*)::int AS cnt
     FROM auth.sessions
     WHERE is_revoked = TRUE
-       OR expires_at < NOW()
+       OR COALESCE(refresh_expires_at, expires_at) < NOW()
   `;
 
   await db`
     DELETE FROM auth.sessions
     WHERE is_revoked = TRUE
-       OR expires_at < NOW()
+       OR COALESCE(refresh_expires_at, expires_at) < NOW()
   `;
 
   console.log(`  stale sessions removed: ${stale[0]?.cnt ?? 0}`);
@@ -191,7 +191,7 @@ async function reportStats() {
     SELECT COUNT(*)::int AS cnt
     FROM auth.sessions
     WHERE is_revoked = FALSE
-      AND expires_at > NOW()
+      AND COALESCE(refresh_expires_at, expires_at) > NOW()
   `;
   const [onboarding] = await db<{ cnt: number }[]>`SELECT COUNT(*)::int AS cnt FROM user_onboarding`;
   const [permissions] = await db<{ cnt: number }[]>`SELECT COUNT(*)::int AS cnt FROM permissions`;

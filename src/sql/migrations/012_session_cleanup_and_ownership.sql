@@ -19,7 +19,7 @@ DECLARE
 BEGIN
     -- Delete expired sessions older than 1 hour
     DELETE FROM auth.sessions
-    WHERE expires_at < NOW() - INTERVAL '1 hour';
+    WHERE COALESCE(refresh_expires_at, expires_at) < NOW() - INTERVAL '1 hour';
     GET DIAGNOSTICS v_expired = ROW_COUNT;
 
     -- Also delete revoked sessions older than 1 hour
@@ -47,7 +47,7 @@ BEGIN
         DELETE FROM auth.sessions
         WHERE user_id = NEW.user_id
           AND (
-            expires_at < NOW()
+            COALESCE(refresh_expires_at, expires_at) < NOW()
             OR (is_revoked = TRUE AND revoked_at < NOW() - INTERVAL '1 hour')
           )
           AND id != NEW.id;
@@ -84,8 +84,8 @@ RETURNS TABLE (
 ) AS $$
 BEGIN
     -- First clean up expired sessions for this user
-    DELETE FROM auth.sessions
-    WHERE user_id = p_user_id AND expires_at < NOW();
+    DELETE FROM auth.sessions AS stale
+    WHERE stale.user_id = p_user_id AND COALESCE(stale.refresh_expires_at, stale.expires_at) < NOW();
 
     -- Return active sessions
     RETURN QUERY
@@ -97,7 +97,7 @@ BEGIN
     FROM auth.sessions s
     WHERE s.user_id = p_user_id
       AND s.is_revoked = FALSE
-      AND s.expires_at > NOW()
+      AND COALESCE(s.refresh_expires_at, s.expires_at) > NOW()
     ORDER BY s.last_active DESC;
 END;
 $$ LANGUAGE plpgsql;
@@ -135,7 +135,7 @@ BEGIN
     -- Clean up all expired sessions for this user
     DELETE FROM auth.sessions
     WHERE user_id = p_user_id
-      AND (expires_at < NOW() OR is_revoked = TRUE)
+      AND (COALESCE(refresh_expires_at, expires_at) < NOW() OR is_revoked = TRUE)
       AND id != p_session_id;
 
     RETURN TRUE;
@@ -167,7 +167,7 @@ BEGIN
 
     -- Also delete all expired sessions for this user
     DELETE FROM auth.sessions
-    WHERE user_id = p_user_id AND expires_at < NOW();
+    WHERE user_id = p_user_id AND COALESCE(refresh_expires_at, expires_at) < NOW();
 
     RETURN v_count;
 END;
@@ -207,7 +207,7 @@ CREATE TRIGGER trg_validate_workspace_owner
 --  7.  Clean up existing expired sessions right now
 -- ═══════════════════════════════════════════════════════════════════
 
-DELETE FROM auth.sessions WHERE expires_at < NOW();
+DELETE FROM auth.sessions WHERE COALESCE(refresh_expires_at, expires_at) < NOW();
 DELETE FROM auth.sessions WHERE is_revoked = TRUE;
 
 -- ═══════════════════════════════════════════════════════════════════

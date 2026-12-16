@@ -35,7 +35,7 @@ BEGIN
     -- Clean up all expired and revoked sessions for this user (excluding current)
     DELETE FROM auth.sessions
     WHERE user_id = p_user_id
-      AND (expires_at < NOW() OR is_revoked = TRUE)
+      AND (COALESCE(refresh_expires_at, expires_at) < NOW() OR is_revoked = TRUE)
       AND id != p_session_id;
 
     RETURN TRUE;
@@ -65,7 +65,7 @@ BEGIN
 
     -- Also delete all expired sessions for this user
     DELETE FROM auth.sessions
-    WHERE user_id = p_user_id AND expires_at < NOW();
+    WHERE user_id = p_user_id AND COALESCE(refresh_expires_at, expires_at) < NOW();
 
     RETURN v_count;
 END;

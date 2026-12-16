@@ -11,14 +11,14 @@ export const dashboardRepository = {
     // Auto-cleanup expired sessions first
     await db`
       DELETE FROM auth.sessions
-      WHERE user_id = ${userId} AND expires_at < NOW()
+      WHERE user_id = ${userId} AND COALESCE(refresh_expires_at, expires_at) < NOW()
     `;
     const rows = await db`
       SELECT id, device_name, device_type, browser, os, ip_address, created_at, last_active, is_revoked
       FROM auth.sessions
       WHERE user_id = ${userId}
         AND is_revoked = FALSE
-        AND expires_at > NOW()
+        AND COALESCE(refresh_expires_at, expires_at) > NOW()
       ORDER BY last_active DESC
     `;
     return rows;
