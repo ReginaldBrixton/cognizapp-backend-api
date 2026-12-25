@@ -38,16 +38,16 @@ export function normalizeWhatsAppNumber(value: string) {
   return `whatsapp:${plus}${digits}`;
 }
 
-export function normalizeWhatsAppChatId(value: string): string {
+export function normalizeWhatsAppPhoneNumber(value: string): string {
   const trimmed = value.trim();
   if (!trimmed) return "";
-  const withoutPrefix = trimmed.replace(/^whatsapp:/i, "");
+  const withoutPrefix = trimmed.replace(/^whatsapp:/i, "").replace(/@c\.us$/i, "");
   let digits = withoutPrefix.replace(/[^\d]/g, "");
   if (!digits) return "";
 
   // CogniZap primarily serves Ghanaian users. Accept the local forms users
   // already type elsewhere in the product and normalize them to international
-  // form before addressing the WhatsApp chat.
+  // form before storing or addressing the WhatsApp chat.
   if (digits.startsWith("00")) digits = digits.slice(2);
   if (digits.startsWith("0") && digits.length === 10) {
     digits = `233${digits.slice(1)}`;
@@ -55,7 +55,12 @@ export function normalizeWhatsAppChatId(value: string): string {
     digits = `233${digits}`;
   }
   if (digits.length < 8 || digits.length > 15) return "";
-  return `${digits}@c.us`;
+  return `+${digits}`;
+}
+
+export function normalizeWhatsAppChatId(value: string): string {
+  const phoneNumber = normalizeWhatsAppPhoneNumber(value);
+  return phoneNumber ? `${phoneNumber.slice(1)}@c.us` : "";
 }
 
 function wahaApiUrl(path: string) {

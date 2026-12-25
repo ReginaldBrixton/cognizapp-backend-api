@@ -67,6 +67,15 @@ export type UserSettings = {
     whatsappEnabled?: boolean;
     whatsappPhoneNumber?: string;
     whatsappOptInAt?: string | null;
+    digestTime?: string;
+    dndEnabled?: boolean;
+    soundVolume?: number;
+    quietHours?: {
+      enabled?: boolean;
+      start?: string;
+      end?: string;
+      timezone?: string;
+    };
   };
   preferences: {
     language: string;

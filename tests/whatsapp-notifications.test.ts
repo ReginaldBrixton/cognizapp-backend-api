@@ -9,8 +9,16 @@ delete process.env.WAHA_API_KEY;
 
 import {
   normalizeWhatsAppChatId,
+  normalizeWhatsAppPhoneNumber,
   sendWhatsAppNotification,
 } from "../src/lib/waha-whatsapp";
+
+describe("normalizeWhatsAppPhoneNumber", () => {
+  it("standardizes spaced Ghanaian numbers for storage", () => {
+    expect(normalizeWhatsAppPhoneNumber("+233 591099003")).toBe("+233591099003");
+    expect(normalizeWhatsAppPhoneNumber("059 109 9003")).toBe("+233591099003");
+  });
+});
 
 describe("normalizeWhatsAppChatId", () => {
   it("normalizes Ghanaian local numbers to WhatsApp chat ids", () => {
