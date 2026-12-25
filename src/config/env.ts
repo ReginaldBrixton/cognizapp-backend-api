@@ -38,9 +38,11 @@ export type AppEnv = {
   n8nGmailSendWebhookUrl: string;
   n8nWebhookSecret: string;
   n8nWebhookTimeoutMs: number;
-  wahaBaseUrl: string;
-  wahaApiKey: string;
-  wahaSession: string;
+  metaWhatsAppAccessToken: string;
+  metaWhatsAppPhoneNumberId: string;
+  metaWhatsAppApiVersion: string;
+  metaWhatsAppTemplateName: string;
+  metaWhatsAppTemplateLanguage: string;
   redisUrl: string;
   redisHost: string;
   redisPort: number;
@@ -179,9 +181,11 @@ function createEnv(): AppEnv {
     n8nGmailSendWebhookUrl: process.env.N8N_GMAIL_SEND_WEBHOOK_URL?.trim() ?? "",
     n8nWebhookSecret: process.env.N8N_WEBHOOK_SECRET?.trim() ?? "",
     n8nWebhookTimeoutMs: getNumber("N8N_WEBHOOK_TIMEOUT_MS", 15000),
-    wahaBaseUrl: process.env.WAHA_BASE_URL?.trim() ?? "",
-    wahaApiKey: process.env.WAHA_API_KEY?.trim() ?? "",
-    wahaSession: process.env.WAHA_SESSION?.trim() ?? "default",
+    metaWhatsAppAccessToken: process.env.META_WHATSAPP_ACCESS_TOKEN?.trim() ?? "",
+    metaWhatsAppPhoneNumberId: process.env.META_WHATSAPP_PHONE_NUMBER_ID?.trim() ?? "",
+    metaWhatsAppApiVersion: process.env.META_WHATSAPP_API_VERSION?.trim() ?? "v27.0",
+    metaWhatsAppTemplateName: process.env.META_WHATSAPP_TEMPLATE_NAME?.trim() ?? "",
+    metaWhatsAppTemplateLanguage: process.env.META_WHATSAPP_TEMPLATE_LANGUAGE?.trim() ?? "en_US",
     redisUrl: process.env.REDIS_URL?.trim() ?? "",
     redisHost: process.env.REDIS_HOST?.trim() ?? "",
     redisPort: getNumber("REDIS_PORT", 6379),
