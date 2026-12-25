@@ -1,4 +1,5 @@
 import { getDb } from "../../lib/db";
+import { normalizeWhatsAppPhoneNumber } from "../../lib/waha-whatsapp";
 import type { UserSettings, UserSection } from "./types";
 import { ALLOWED_USER_SECTIONS } from "./types";
 
@@ -65,9 +66,197 @@ function omitKeys(
   return next;
 }
 
+
+function hasAnyKey(record: Record<string, unknown>, keys: string[]) {
+  return keys.some((key) => record[key] !== undefined);
+}
+
+function canonicalizeNotifications(value: unknown, applyDefaults = true) {
+  const normalized = normalizeSectionValue(value);
+  const email = normalizeSectionValue(normalized.email);
+  const inApp = normalizeSectionValue(normalized.inApp);
+  const push = normalizeSectionValue(normalized.push);
+  const knownKeys = [
+    "email",
+    "inApp",
+    "push",
+    "whatsapp",
+    "emailEnabled",
+    "email_enabled",
+    "textEnabled",
+    "text_enabled",
+    "smsEnabled",
+    "sms_enabled",
+    "pushEnabled",
+    "push_enabled",
+    "inAppEnabled",
+    "in_app_enabled",
+    "desktopEnabled",
+    "desktop_enabled",
+    "soundEnabled",
+    "sound_enabled",
+    "digestFrequency",
+    "digest_frequency",
+    "digestTime",
+    "digest_time",
+    "dndEnabled",
+    "dnd_enabled",
+    "soundVolume",
+    "sound_volume",
+    "quietHours",
+    "quiet_hours",
+    "mentionNotify",
+    "mention_notify",
+    "taskAssignNotify",
+    "task_assign_notify",
+    "projectUpdateNotify",
+    "project_update_notify",
+    "marketingNotify",
+    "marketing_notify",
+    "researchUpdates",
+    "research_updates",
+    "collaborationInvites",
+    "collaboration_invites",
+    "systemAlerts",
+    "system_alerts",
+    "whatsappEnabled",
+    "whatsapp_enabled",
+    "whatsappPhoneNumber",
+    "whatsapp_phone_number",
+    "whatsappOptInAt",
+    "whatsapp_opt_in_at",
+  ];
+  const result: Record<string, unknown> = omitKeys(normalized, knownKeys);
+
+  const write = (key: string, keys: string[], value: unknown) => {
+    if ((applyDefaults || hasAnyKey(normalized, keys)) && value !== undefined) {
+      result[key] = value;
+    }
+  };
+
+  write(
+    "emailEnabled",
+    ["emailEnabled", "email_enabled", "email"],
+    pickFirstDefined(normalized.emailEnabled, normalized.email_enabled, email.enabled, applyDefaults ? true : undefined),
+  );
+  write(
+    "textEnabled",
+    ["textEnabled", "text_enabled", "smsEnabled", "sms_enabled"],
+    pickFirstDefined(normalized.textEnabled, normalized.text_enabled, normalized.smsEnabled, normalized.sms_enabled, applyDefaults ? false : undefined),
+  );
+  write(
+    "pushEnabled",
+    ["pushEnabled", "push_enabled", "push"],
+    pickFirstDefined(normalized.pushEnabled, normalized.push_enabled, push.enabled, applyDefaults ? false : undefined),
+  );
+  write(
+    "inAppEnabled",
+    ["inAppEnabled", "in_app_enabled", "inApp"],
+    pickFirstDefined(normalized.inAppEnabled, normalized.in_app_enabled, inApp.enabled, applyDefaults ? true : undefined),
+  );
+  write(
+    "desktopEnabled",
+    ["desktopEnabled", "desktop_enabled", "inApp"],
+    pickFirstDefined(normalized.desktopEnabled, normalized.desktop_enabled, inApp.desktop, applyDefaults ? false : undefined),
+  );
+  write(
+    "soundEnabled",
+    ["soundEnabled", "sound_enabled", "inApp"],
+    pickFirstDefined(normalized.soundEnabled, normalized.sound_enabled, inApp.sound, applyDefaults ? true : undefined),
+  );
+  write(
+    "digestFrequency",
+    ["digestFrequency", "digest_frequency", "email"],
+    pickFirstDefined(normalized.digestFrequency, normalized.digest_frequency, email.digest, applyDefaults ? "weekly" : undefined),
+  );
+  write(
+    "digestTime",
+    ["digestTime", "digest_time"],
+    pickFirstDefined(normalized.digestTime, normalized.digest_time, applyDefaults ? "09:00" : undefined),
+  );
+  write(
+    "dndEnabled",
+    ["dndEnabled", "dnd_enabled"],
+    pickFirstDefined(normalized.dndEnabled, normalized.dnd_enabled, applyDefaults ? false : undefined),
+  );
+  write(
+    "soundVolume",
+    ["soundVolume", "sound_volume"],
+    pickFirstDefined(normalized.soundVolume, normalized.sound_volume, applyDefaults ? 80 : undefined),
+  );
+  write(
+    "quietHours",
+    ["quietHours", "quiet_hours"],
+    pickFirstDefined(
+      normalized.quietHours,
+      normalized.quiet_hours,
+      applyDefaults ? { enabled: false, start: "22:00", end: "08:00", timezone: "UTC" } : undefined,
+    ),
+  );
+  write(
+    "mentionNotify",
+    ["mentionNotify", "mention_notify", "inApp"],
+    pickFirstDefined(normalized.mentionNotify, normalized.mention_notify, inApp.mentions, applyDefaults ? true : undefined),
+  );
+  write(
+    "taskAssignNotify",
+    ["taskAssignNotify", "task_assign_notify"],
+    pickFirstDefined(normalized.taskAssignNotify, normalized.task_assign_notify, applyDefaults ? true : undefined),
+  );
+  write(
+    "projectUpdateNotify",
+    ["projectUpdateNotify", "project_update_notify"],
+    pickFirstDefined(normalized.projectUpdateNotify, normalized.project_update_notify, applyDefaults ? true : undefined),
+  );
+  write(
+    "marketingNotify",
+    ["marketingNotify", "marketing_notify", "email"],
+    pickFirstDefined(normalized.marketingNotify, normalized.marketing_notify, email.marketing, applyDefaults ? false : undefined),
+  );
+  write(
+    "researchUpdates",
+    ["researchUpdates", "research_updates", "email"],
+    pickFirstDefined(normalized.researchUpdates, normalized.research_updates, email.productUpdates, applyDefaults ? true : undefined),
+  );
+  write(
+    "collaborationInvites",
+    ["collaborationInvites", "collaboration_invites"],
+    pickFirstDefined(normalized.collaborationInvites, normalized.collaboration_invites, applyDefaults ? true : undefined),
+  );
+  write(
+    "systemAlerts",
+    ["systemAlerts", "system_alerts", "email"],
+    pickFirstDefined(normalized.systemAlerts, normalized.system_alerts, email.securityAlerts, applyDefaults ? true : undefined),
+  );
+  write(
+    "whatsappEnabled",
+    ["whatsappEnabled", "whatsapp_enabled"],
+    pickFirstDefined(normalized.whatsappEnabled, normalized.whatsapp_enabled, applyDefaults ? false : undefined),
+  );
+
+  const rawPhoneNumber = pickFirstDefined(normalized.whatsappPhoneNumber, normalized.whatsapp_phone_number, applyDefaults ? "" : undefined);
+  write(
+    "whatsappPhoneNumber",
+    ["whatsappPhoneNumber", "whatsapp_phone_number"],
+    typeof rawPhoneNumber === "string" ? normalizeWhatsAppPhoneNumber(rawPhoneNumber) : rawPhoneNumber,
+  );
+  write(
+    "whatsappOptInAt",
+    ["whatsappOptInAt", "whatsapp_opt_in_at"],
+    pickFirstDefined(normalized.whatsappOptInAt, normalized.whatsapp_opt_in_at, applyDefaults ? null : undefined),
+  );
+
+  if (result.whatsappEnabled === false) {
+    result.whatsappOptInAt = null;
+  }
+
+  return result;
+}
+
 function canonicalizeSection(
   section: Section,
   value: unknown,
+  applyDefaults = true,
 ): Record<string, unknown> {
   const normalized = normalizeSectionValue(value);
 
@@ -187,111 +376,8 @@ function canonicalizeSection(
         ),
       };
     }
-    case "notifications": {
-      const email = normalizeSectionValue(normalized.email);
-      const inApp = normalizeSectionValue(normalized.inApp);
-      const push = normalizeSectionValue(normalized.push);
-
-      return {
-        emailEnabled: pickFirstDefined(
-          normalized.emailEnabled,
-          normalized.email_enabled,
-          email.enabled,
-          true,
-        ),
-        textEnabled: pickFirstDefined(
-          normalized.textEnabled,
-          normalized.text_enabled,
-          normalized.smsEnabled,
-          normalized.sms_enabled,
-          false,
-        ),
-        pushEnabled: pickFirstDefined(
-          normalized.pushEnabled,
-          normalized.push_enabled,
-          push.enabled,
-          false,
-        ),
-        inAppEnabled: pickFirstDefined(
-          normalized.inAppEnabled,
-          normalized.in_app_enabled,
-          inApp.enabled,
-          true,
-        ),
-        desktopEnabled: pickFirstDefined(
-          normalized.desktopEnabled,
-          normalized.desktop_enabled,
-          inApp.desktop,
-          false,
-        ),
-        soundEnabled: pickFirstDefined(
-          normalized.soundEnabled,
-          normalized.sound_enabled,
-          inApp.sound,
-          true,
-        ),
-        digestFrequency: pickFirstDefined(
-          normalized.digestFrequency,
-          normalized.digest_frequency,
-          email.digest,
-          "weekly",
-        ),
-        mentionNotify: pickFirstDefined(
-          normalized.mentionNotify,
-          normalized.mention_notify,
-          inApp.mentions,
-          true,
-        ),
-        taskAssignNotify: pickFirstDefined(
-          normalized.taskAssignNotify,
-          normalized.task_assign_notify,
-          true,
-        ),
-        projectUpdateNotify: pickFirstDefined(
-          normalized.projectUpdateNotify,
-          normalized.project_update_notify,
-          true,
-        ),
-        marketingNotify: pickFirstDefined(
-          normalized.marketingNotify,
-          normalized.marketing_notify,
-          email.marketing,
-          false,
-        ),
-        researchUpdates: pickFirstDefined(
-          normalized.researchUpdates,
-          normalized.research_updates,
-          email.productUpdates,
-          true,
-        ),
-        collaborationInvites: pickFirstDefined(
-          normalized.collaborationInvites,
-          normalized.collaboration_invites,
-          true,
-        ),
-        systemAlerts: pickFirstDefined(
-          normalized.systemAlerts,
-          normalized.system_alerts,
-          email.securityAlerts,
-          true,
-        ),
-        whatsappEnabled: pickFirstDefined(
-          normalized.whatsappEnabled,
-          normalized.whatsapp_enabled,
-          false,
-        ),
-        whatsappPhoneNumber: pickFirstDefined(
-          normalized.whatsappPhoneNumber,
-          normalized.whatsapp_phone_number,
-          "",
-        ),
-        whatsappOptInAt: pickFirstDefined(
-          normalized.whatsappOptInAt,
-          normalized.whatsapp_opt_in_at,
-          null,
-        ),
-      };
-    }
+    case "notifications":
+      return canonicalizeNotifications(value, applyDefaults);
     case "ai": {
       const rest = omitKeys(normalized, [
         "defaultModel",
@@ -428,30 +514,40 @@ export const settingsRepository = {
   async updateUserSettings(userId: string, section: string, data: Record<string, unknown>): Promise<UserSettings | null> {
     assertSection(section);
     const db = getDb();
-    const patchValue = canonicalizeSection(section, data);
-    const rows = await db`
-      UPDATE user_settings
-      SET ${db(section)} = COALESCE(${db(section)}, '{}'::jsonb) || ${db.json(patchValue as any)}::jsonb,
-          updated_at = NOW()
-      WHERE user_id = ${userId}
-      RETURNING *
-    `;
-    if (rows[0]) return normalizeRow(rows[0] as Record<string, unknown>);
 
-    // No row existed — create one then retry the update
     await db`
       INSERT INTO user_settings (user_id)
       VALUES (${userId})
       ON CONFLICT (user_id) DO NOTHING
     `;
-    const retry = await db`
+
+    const existingRows = await db`
+      SELECT ${db(section)}
+      FROM user_settings
+      WHERE user_id = ${userId}
+      LIMIT 1
+    `;
+    const existingValue = existingRows[0]?.[section];
+    const existingCanonical = canonicalizeSection(section, existingValue, true);
+    const patchValue = canonicalizeSection(section, data, false);
+    const mergedValue = canonicalizeSection(
+      section,
+      { ...existingCanonical, ...patchValue },
+      true,
+    );
+
+    if (section === "notifications" && mergedValue.whatsappEnabled === true && !mergedValue.whatsappOptInAt) {
+      mergedValue.whatsappOptInAt = new Date().toISOString();
+    }
+
+    const rows = await db`
       UPDATE user_settings
-      SET ${db(section)} = COALESCE(${db(section)}, '{}'::jsonb) || ${db.json(patchValue as any)}::jsonb,
+      SET ${db(section)} = ${db.json(mergedValue as any)},
           updated_at = NOW()
       WHERE user_id = ${userId}
       RETURNING *
     `;
-    return retry[0] ? normalizeRow(retry[0] as Record<string, unknown>) : null;
+    return rows[0] ? normalizeRow(rows[0] as Record<string, unknown>) : null;
   },
 
   async replaceUserSettingsSection(userId: string, section: string, data: Record<string, unknown>): Promise<UserSettings | null> {
