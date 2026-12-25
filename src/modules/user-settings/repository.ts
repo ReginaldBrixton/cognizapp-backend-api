@@ -491,22 +491,36 @@ function normalizeRow(row: Record<string, unknown>): UserSettings {
   return normalized as UserSettings;
 }
 
+type Db = ReturnType<typeof getDb>;
+
+async function ensureUserSettingsRow(db: Db, userId: string) {
+  const users = await db`
+    SELECT email, display_name, full_name, avatar_url
+    FROM auth.users
+    WHERE id = ${userId}
+    LIMIT 1
+  `;
+  const user = users[0] as Record<string, unknown> | undefined;
+
+  await db`
+    INSERT INTO user_settings (user_id, email, full_name, avatar_url)
+    VALUES (
+      ${userId},
+      ${String(user?.email ?? "")},
+      ${String(user?.display_name ?? user?.full_name ?? "")},
+      ${String(user?.avatar_url ?? "")}
+    )
+    ON CONFLICT (user_id) DO NOTHING
+  `;
+}
+
 export const settingsRepository = {
   async getUserSettings(userId: string): Promise<UserSettings | null> {
     const db = getDb();
     const rows = await db`SELECT * FROM user_settings WHERE user_id = ${userId} LIMIT 1`;
     if (rows[0]) return normalizeRow(rows[0] as Record<string, unknown>);
 
-    // Auto-create a default settings row if none exists
-    const inserted = await db`
-      INSERT INTO user_settings (user_id)
-      VALUES (${userId})
-      ON CONFLICT (user_id) DO NOTHING
-      RETURNING *
-    `;
-    if (inserted[0]) return normalizeRow(inserted[0] as Record<string, unknown>);
-
-    // Another request may have inserted concurrently; fetch it
+    await ensureUserSettingsRow(db, userId);
     const retry = await db`SELECT * FROM user_settings WHERE user_id = ${userId} LIMIT 1`;
     return retry[0] ? normalizeRow(retry[0] as Record<string, unknown>) : null;
   },
@@ -514,12 +528,6 @@ export const settingsRepository = {
   async updateUserSettings(userId: string, section: string, data: Record<string, unknown>): Promise<UserSettings | null> {
     assertSection(section);
     const db = getDb();
-
-    await db`
-      INSERT INTO user_settings (user_id)
-      VALUES (${userId})
-      ON CONFLICT (user_id) DO NOTHING
-    `;
 
     const existingRows = await db`
       SELECT ${db(section)}
@@ -547,7 +555,17 @@ export const settingsRepository = {
       WHERE user_id = ${userId}
       RETURNING *
     `;
-    return rows[0] ? normalizeRow(rows[0] as Record<string, unknown>) : null;
+    if (rows[0]) return normalizeRow(rows[0] as Record<string, unknown>);
+
+    await ensureUserSettingsRow(db, userId);
+    const retry = await db`
+      UPDATE user_settings
+      SET ${db(section)} = ${db.json(mergedValue as any)},
+          updated_at = NOW()
+      WHERE user_id = ${userId}
+      RETURNING *
+    `;
+    return retry[0] ? normalizeRow(retry[0] as Record<string, unknown>) : null;
   },
 
   async replaceUserSettingsSection(userId: string, section: string, data: Record<string, unknown>): Promise<UserSettings | null> {
@@ -562,11 +580,7 @@ export const settingsRepository = {
     `;
     if (rows[0]) return normalizeRow(rows[0] as Record<string, unknown>);
 
-    await db`
-      INSERT INTO user_settings (user_id)
-      VALUES (${userId})
-      ON CONFLICT (user_id) DO NOTHING
-    `;
+    await ensureUserSettingsRow(db, userId);
     const retry = await db`
       UPDATE user_settings
       SET ${db(section)} = ${db.json(canonicalizeSection(section, data) as any)},
