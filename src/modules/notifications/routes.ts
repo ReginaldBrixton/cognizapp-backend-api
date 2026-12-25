@@ -1,12 +1,25 @@
 import { Elysia, t } from "elysia";
 
 import { HttpError } from "../../lib/errors";
-import { ok } from "../../lib/http";
+import { fail, ok } from "../../lib/http";
 import { metaWhatsAppConfigured, sendWhatsAppNotification } from "../../lib/whatsapp";
 import { resolveAuth } from "../auth/middleware";
 import { getNotificationChannelPreferences, notificationsRepository } from "./repository";
 
 export const notificationRoutes = new Elysia({ prefix: "/api/user/notifications", tags: ["notifications"] })
+  .onError(({ code, error, set }) => {
+    if (error instanceof HttpError) {
+      set.status = error.status;
+      return fail(error.message, error.code);
+    }
+    if (code === "VALIDATION") {
+      set.status = 400;
+      return fail("Invalid request body", "invalid_request");
+    }
+    console.error("[notifications] Error:", error);
+    set.status = 500;
+    return fail("Internal server error", "internal_error");
+  })
   .get(
     "/",
     async ({ headers, query }) => {
