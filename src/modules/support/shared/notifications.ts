@@ -5,8 +5,8 @@
 import { n8nService } from "../../../lib/n8n";
 import {
 	sendWhatsAppNotification,
-	wahaWhatsAppConfigured as twilioWhatsAppConfigured,
-} from "../../../lib/waha-whatsapp";
+	metaWhatsAppConfigured,
+} from "../../../lib/whatsapp";
 import { notificationsRepository } from "../../notifications/repository";
 import type { AuthContext } from "../../auth/middleware";
 
@@ -70,24 +70,24 @@ export async function sendSupportWhatsApp(
 		metadata,
 	});
 	if (!result.ok && !result.skipped) {
-		console.warn("[support:twilio] WhatsApp notification failed", {
+		console.warn("[support:meta-whatsapp] WhatsApp notification failed", {
 			eventType,
 			userId,
 			status: result.status,
 			plainEnglishMeaning:
-				"The support action succeeded, but Twilio did not accept the WhatsApp notification.",
+				"The support action succeeded, but Meta WhatsApp Cloud API did not accept the WhatsApp notification.",
 			details: result.error ?? result.data,
 		});
 	} else if (result.ok) {
-		console.log("[support:twilio] WhatsApp notification accepted", {
+		console.log("[support:meta-whatsapp] WhatsApp notification accepted", {
 			eventType,
 			userId,
 			sid: result.sid,
 			status: result.messageStatus,
-			plainEnglishMeaning: "Twilio accepted this WhatsApp support notification.",
+			plainEnglishMeaning: "Meta WhatsApp Cloud API accepted this WhatsApp support notification.",
 		});
-	} else if (result.skipped && twilioWhatsAppConfigured()) {
-		console.warn("[support:twilio] WhatsApp notification skipped", {
+	} else if (result.skipped && metaWhatsAppConfigured()) {
+		console.warn("[support:meta-whatsapp] WhatsApp notification skipped", {
 			eventType,
 			userId,
 			details: result.data,

@@ -2,7 +2,7 @@ import { Elysia, t } from "elysia";
 
 import { HttpError } from "../../lib/errors";
 import { ok } from "../../lib/http";
-import { sendWhatsAppNotification, wahaWhatsAppConfigured } from "../../lib/waha-whatsapp";
+import { metaWhatsAppConfigured, sendWhatsAppNotification } from "../../lib/whatsapp";
 import { resolveAuth } from "../auth/middleware";
 import { getNotificationChannelPreferences, notificationsRepository } from "./repository";
 
@@ -58,8 +58,8 @@ export const notificationRoutes = new Elysia({ prefix: "/api/user/notifications"
       if (!preferences.whatsapp.phoneNumber) {
         throw new HttpError(400, "whatsapp_number_required", "Add your WhatsApp number before sending a test message");
       }
-      if (!wahaWhatsAppConfigured()) {
-        throw new HttpError(503, "whatsapp_not_configured", "The WhatsApp gateway is not configured yet");
+      if (!metaWhatsAppConfigured()) {
+        throw new HttpError(503, "whatsapp_not_configured", "The Meta WhatsApp Cloud API is not configured yet");
       }
 
       const result = await sendWhatsAppNotification({
@@ -71,7 +71,7 @@ export const notificationRoutes = new Elysia({ prefix: "/api/user/notifications"
         metadata: { userId: auth.userId },
       });
       if (!result.ok) {
-        throw new HttpError(502, "whatsapp_delivery_failed", "The WhatsApp gateway did not accept the test message", {
+        throw new HttpError(502, "whatsapp_delivery_failed", "Meta WhatsApp Cloud API did not accept the test message", {
           gatewayStatus: result.status,
         });
       }

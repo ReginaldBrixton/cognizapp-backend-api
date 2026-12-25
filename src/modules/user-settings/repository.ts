@@ -1,5 +1,5 @@
 import { getDb } from "../../lib/db";
-import { normalizeWhatsAppPhoneNumber } from "../../lib/waha-whatsapp";
+import { normalizeWhatsAppPhoneNumber } from "../../lib/whatsapp";
 import type { UserSettings, UserSection } from "./types";
 import { ALLOWED_USER_SECTIONS } from "./types";
 

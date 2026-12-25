@@ -1,5 +1,5 @@
 import { getDb } from "../../lib/db";
-import { sendWhatsAppNotification } from "../../lib/waha-whatsapp";
+import { sendWhatsAppNotification } from "../../lib/whatsapp";
 
 export type NotificationRecord = {
   id: string;

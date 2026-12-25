@@ -124,7 +124,7 @@ export const miscRoutes = new Elysia()
         ),
         gmailConfigured: Boolean(env.n8nGmailSendWebhookUrl),
         whatsappConfigured: Boolean(
-          env.wahaBaseUrl && env.wahaApiKey,
+          env.metaWhatsAppAccessToken && env.metaWhatsAppPhoneNumberId,
         ),
         uploadthingConfigured: uploadthingConfigured(),
       },
