@@ -256,7 +256,7 @@ function createEnv(): AppEnv {
     if (envObj.isProduction || envObj.vercelEnv === "production") {
       throw new Error(
         "TEST_AUTH_BYPASS_ENABLED must not be set in production. " +
-        "Remove this env var from your production environment immediately.",
+          "Remove this env var from your production environment immediately.",
       );
     }
   }

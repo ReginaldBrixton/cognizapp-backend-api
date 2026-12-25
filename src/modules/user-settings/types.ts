@@ -64,6 +64,9 @@ export type UserSettings = {
       directMessages: boolean;
       workspaceActivity: boolean;
     };
+    whatsappEnabled?: boolean;
+    whatsappPhoneNumber?: string;
+    whatsappOptInAt?: string | null;
   };
   preferences: {
     language: string;

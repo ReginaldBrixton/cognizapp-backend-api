@@ -38,13 +38,28 @@ export function normalizeWhatsAppNumber(value: string) {
   return `whatsapp:${plus}${digits}`;
 }
 
-function toChatId(value: string): string {
+export function normalizeWhatsAppChatId(value: string): string {
   const trimmed = value.trim();
   if (!trimmed) return "";
   const withoutPrefix = trimmed.replace(/^whatsapp:/i, "");
-  const digits = withoutPrefix.replace(/[^\d]/g, "");
+  let digits = withoutPrefix.replace(/[^\d]/g, "");
   if (!digits) return "";
+
+  // CogniZap primarily serves Ghanaian users. Accept the local forms users
+  // already type elsewhere in the product and normalize them to international
+  // form before addressing the WhatsApp chat.
+  if (digits.startsWith("00")) digits = digits.slice(2);
+  if (digits.startsWith("0") && digits.length === 10) {
+    digits = `233${digits.slice(1)}`;
+  } else if (!withoutPrefix.startsWith("+") && digits.length === 9) {
+    digits = `233${digits}`;
+  }
+  if (digits.length < 8 || digits.length > 15) return "";
   return `${digits}@c.us`;
+}
+
+function wahaApiUrl(path: string) {
+  return `${env.wahaBaseUrl.replace(/\/+$/, "")}${path}`;
 }
 
 function absoluteActionUrl(actionUrl: string | undefined) {
@@ -57,21 +72,23 @@ function absoluteActionUrl(actionUrl: string | undefined) {
   }
 }
 
+const MAX_WHATSAPP_BODY_LENGTH = 1500;
+
 function buildCogniZapBody(input: WhatsAppNotificationInput) {
   const actionUrl = absoluteActionUrl(input.actionUrl);
   const taskId = String(input.metadata?.taskId ?? input.metadata?.requestId ?? "").trim();
   const subject = taskId ? `${input.title} (${taskId})` : input.title;
-  return [
-    `CogniZap update: ${subject}`,
-    input.message.trim(),
-    `Open your portal to check your request, files, and downloads: ${actionUrl}`,
-  ].filter(Boolean).join("\n\n");
+  const heading = `CogniZap update: ${subject}`;
+  const footer = `Open your portal to check your request, files, and downloads: ${actionUrl}`;
+  const maxMessageLength = Math.max(120, MAX_WHATSAPP_BODY_LENGTH - heading.length - footer.length - 4);
+  const message = input.message.trim().slice(0, maxMessageLength).trimEnd();
+  return [heading, message, footer].filter(Boolean).join("\n\n");
 }
 
 export async function sendWhatsAppNotification(
   input: WhatsAppNotificationInput,
 ): Promise<WhatsAppNotificationResult> {
-  const chatId = toChatId(input.to);
+  const chatId = normalizeWhatsAppChatId(input.to);
   if (!chatId) {
     return { ok: false, skipped: true, status: 0, data: { reason: "missing_recipient" } };
   }
@@ -83,7 +100,7 @@ export async function sendWhatsAppNotification(
   const session = env.wahaSession || "default";
 
   const response = await fetch(
-    `${env.wahaBaseUrl}/api/sendText`,
+    wahaApiUrl("/api/sendText"),
     {
       method: "POST",
       headers: {
@@ -96,6 +113,7 @@ export async function sendWhatsAppNotification(
         text,
         session,
       }),
+      signal: AbortSignal.timeout(5_000),
     },
   );
   const data = await response.json().catch(() => ({}));
@@ -114,7 +132,7 @@ export async function fetchWhatsAppMessageStatus(messageId: string) {
     return { ok: false, skipped: true, status: 0, data: { reason: "waha_not_configured" } };
   }
   const response = await fetch(
-    `${env.wahaBaseUrl}/api/messages/${messageId}`,
+    wahaApiUrl(`/api/messages/${encodeURIComponent(messageId)}`),
     {
       headers: { "X-Api-Key": env.wahaApiKey },
     },

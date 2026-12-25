@@ -131,20 +131,18 @@ describe("getDeviceInfo", () => {
 
   it("detects Android as mobile", () => {
     const info = getDeviceInfo(
-      "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/120.0 Safari/537.36",
+      "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36",
     );
     expect(info.os).toBe("Android");
     expect(info.type).toBe("mobile");
   });
 
-  it("detects iPhone UA (note: matched as macOS due to 'Mac OS' in UA string)", () => {
+  it("detects iPhone UAs as iOS mobile devices", () => {
     const info = getDeviceInfo(
       "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Safari/604.1",
     );
-    // The 'mac os' check precedes the 'iphone' check in the else-if chain,
-    // so iPhone UAs that include "Mac OS" are classified as macOS/desktop.
-    expect(info.os).toBe("macOS");
-    expect(info.type).toBe("desktop");
+    expect(info.os).toBe("iOS");
+    expect(info.type).toBe("mobile");
   });
 
   it('returns "Unknown Device" for unrecognized user agents', () => {

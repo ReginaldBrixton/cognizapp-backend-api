@@ -1,4 +1,5 @@
 import { getDb } from "../../lib/db";
+import { sendWhatsAppNotification } from "../../lib/waha-whatsapp";
 
 export type NotificationRecord = {
   id: string;
@@ -25,6 +26,7 @@ export type NotificationRecord = {
   deliveredEmail: boolean;
   deliveredPush: boolean;
   deliveredInApp: boolean;
+  deliveredWhatsApp: boolean;
   metadata: Record<string, unknown>;
   expiresAt: Date | null;
   createdAt: Date;
@@ -57,6 +59,7 @@ function parseNotification(row: Record<string, unknown>): NotificationRecord {
     deliveredEmail: Boolean(row.delivered_email),
     deliveredPush: Boolean(row.delivered_push),
     deliveredInApp: Boolean(row.delivered_in_app),
+    deliveredWhatsApp: Boolean(row.delivered_whatsapp),
     metadata: (row.metadata as Record<string, unknown>) ?? {},
     expiresAt: row.expires_at ? new Date(String(row.expires_at)) : null,
     createdAt: new Date(String(row.created_at)),
@@ -68,6 +71,11 @@ type NotificationDeliveryPreferences = {
   email: boolean;
   push: boolean;
   inApp: boolean;
+};
+
+type WhatsAppContactPreferences = {
+  enabled: boolean;
+  phoneNumber: string;
 };
 
 function readBoolean(
@@ -88,23 +96,49 @@ function asRecord(value: unknown): Record<string, unknown> {
     : {};
 }
 
-async function getDeliveryPreferences(userId: string): Promise<NotificationDeliveryPreferences> {
+function readString(record: Record<string, unknown>, keys: string[]) {
+  for (const key of keys) {
+    const value = record[key];
+    if (typeof value === "string" && value.trim()) return value.trim();
+  }
+  return "";
+}
+
+type NotificationChannelPreferences = NotificationDeliveryPreferences & {
+  whatsapp: WhatsAppContactPreferences;
+};
+
+export async function getNotificationChannelPreferences(userId: string): Promise<NotificationChannelPreferences> {
   const db = getDb();
   const rows = await db`
-    SELECT notifications
+    SELECT notifications, profile
     FROM user_settings
     WHERE user_id = ${userId}
     LIMIT 1
   `;
   const notifications = asRecord(rows[0]?.notifications);
+  const profile = asRecord(rows[0]?.profile);
   const email = asRecord(notifications.email);
   const push = asRecord(notifications.push);
   const inApp = asRecord(notifications.inApp);
+  const whatsapp = asRecord(notifications.whatsapp);
+  const whatsappPhoneNumber =
+    readString(notifications, ["whatsappPhoneNumber", "whatsapp_phone_number"]) ||
+    readString(whatsapp, ["phoneNumber", "phone_number", "number"]) ||
+    readString(profile, ["phoneNumber", "phone_number"]);
 
   return {
     email: readBoolean(notifications, ["emailEnabled", "email_enabled"], readBoolean(email, ["enabled"], true)),
     push: readBoolean(notifications, ["pushEnabled", "push_enabled", "desktopEnabled", "desktop_enabled"], readBoolean(push, ["enabled"], false)),
     inApp: readBoolean(notifications, ["inAppEnabled", "in_app_enabled"], readBoolean(inApp, ["enabled"], true)),
+    whatsapp: {
+      enabled: readBoolean(
+        notifications,
+        ["whatsappEnabled", "whatsapp_enabled"],
+        readBoolean(whatsapp, ["enabled"], false),
+      ),
+      phoneNumber: whatsappPhoneNumber,
+    },
   };
 }
 
@@ -220,19 +254,44 @@ export const notificationsRepository = {
     expiresAt?: Date;
   }) {
     const db = getDb();
-    const delivery = await getDeliveryPreferences(input.userId);
+    const delivery = await getNotificationChannelPreferences(input.userId);
+    let deliveredWhatsApp = false;
+
+    if (delivery.whatsapp.enabled && delivery.whatsapp.phoneNumber) {
+      const result = await sendWhatsAppNotification({
+        to: delivery.whatsapp.phoneNumber,
+        eventType: input.type,
+        title: input.title,
+        message: input.body ?? "Open CognizApp for details.",
+        actionUrl: input.actionUrl,
+        metadata: input.metadata,
+      }).catch((error) => ({
+        ok: false,
+        status: 0,
+        error: error instanceof Error ? error.message : String(error),
+      }));
+      deliveredWhatsApp = result.ok;
+      if (!result.ok && !("skipped" in result && result.skipped)) {
+        console.warn("[notifications:whatsapp] delivery failed", {
+          userId: input.userId,
+          type: input.type,
+          status: result.status,
+        });
+      }
+    }
+
     const rows = await db`
       INSERT INTO auth.notifications (
         user_id, workspace_id, type, category, title, body, action_url,
         entity_type, entity_id, actor_id, actor_type, actor_key, actor_name, actor_avatar,
-        priority, delivered_email, delivered_push, delivered_in_app, metadata, expires_at
+        priority, delivered_email, delivered_push, delivered_in_app, delivered_whatsapp, metadata, expires_at
       ) VALUES (
         ${input.userId}, ${input.workspaceId ?? null}, ${input.type},
         ${input.category ?? "general"}, ${input.title}, ${input.body ?? null},
         ${input.actionUrl ?? null}, ${input.entityType ?? null}, ${input.entityId ?? null},
         ${input.actorId ?? null}, ${input.actorType ?? "human"}, ${input.actorKey ?? null},
         ${input.actorName ?? null}, ${input.actorAvatar ?? null},
-        ${input.priority ?? "normal"}, ${delivery.email}, ${delivery.push}, ${delivery.inApp},
+        ${input.priority ?? "normal"}, ${delivery.email}, ${delivery.push}, ${delivery.inApp}, ${deliveredWhatsApp},
         ${db.json((input.metadata ?? {}) as any)},
         ${input.expiresAt ?? null}
       )
