@@ -275,6 +275,21 @@ function canonicalizeSection(
           email.securityAlerts,
           true,
         ),
+        whatsappEnabled: pickFirstDefined(
+          normalized.whatsappEnabled,
+          normalized.whatsapp_enabled,
+          false,
+        ),
+        whatsappPhoneNumber: pickFirstDefined(
+          normalized.whatsappPhoneNumber,
+          normalized.whatsapp_phone_number,
+          "",
+        ),
+        whatsappOptInAt: pickFirstDefined(
+          normalized.whatsappOptInAt,
+          normalized.whatsapp_opt_in_at,
+          null,
+        ),
       };
     }
     case "ai": {
