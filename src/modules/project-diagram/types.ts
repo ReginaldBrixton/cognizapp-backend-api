@@ -3,7 +3,13 @@ export type ProjectDiagram = {
   projectId: string;
   ownerUid: string;
   title: string;
-  diagramType: "mermaid" | "drawio" | "plantuml" | "excalidraw" | "svg";
+  diagramType:
+    | "mermaid"
+    | "drawio"
+    | "plantuml"
+    | "excalidraw"
+    | "svg"
+    | "flow";
   diagramData: Record<string, unknown>;
   version: number;
   collaborators: string[];
