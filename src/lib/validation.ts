@@ -74,7 +74,7 @@ export function validateMetadata(value: unknown, maxSizeBytes: number): Record<s
 export function sanitizeInput(input: unknown): unknown {
   if (input === null || input === undefined) return input;
   if (typeof input === "string") {
-    return input.replace(/[\x00-\x1F\x7F]/g, "").trim();
+    return input.replace(/\r\n?/g, "\n").replace(/[\x00-\x08\x0B-\x1F\x7F]/g, "").trim();
   }
   if (Array.isArray(input)) {
     return input.map(sanitizeInput);

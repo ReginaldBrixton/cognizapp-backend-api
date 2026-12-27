@@ -178,6 +178,10 @@ describe("sanitizeInput", () => {
     expect(sanitizeInput("hello\x00world\x1F ")).toBe("helloworld");
   });
 
+  it("keeps line breaks and tabs so multi-line text survives saving", () => {
+    expect(sanitizeInput("one\r\ntwo\n\n\tthree\x07")).toBe("one\ntwo\n\n\tthree");
+  });
+
   it("returns numbers and booleans unchanged", () => {
     expect(sanitizeInput(42)).toBe(42);
     expect(sanitizeInput(true)).toBe(true);
