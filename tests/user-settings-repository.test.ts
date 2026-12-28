@@ -109,4 +109,58 @@ describe("user settings repository row handling", () => {
     });
     expect((result?.notifications as Record<string, unknown>).digestFrequency).toBe("weekly");
   });
+
+  it("preserves unrelated privacy fields during partial updates", async () => {
+    existingRow = {
+      user_id: "6b137c2a-9abb-49e3-a0d3-6ba33092c09e",
+      email: "user@example.com",
+      privacy: {
+        profileVisibility: "workspace",
+        activityStatus: true,
+        readReceipts: true,
+        analyticsOptIn: false,
+        dataExportRequested: false,
+        dataRetentionDays: 90,
+      },
+    };
+
+    const result = await settingsRepository.updateUserSettings(
+      "6b137c2a-9abb-49e3-a0d3-6ba33092c09e",
+      "privacy",
+      { dataRetentionDays: 180 },
+    );
+
+    expect(result?.privacy).toMatchObject({
+      profileVisibility: "workspace",
+      activityStatus: true,
+      readReceipts: true,
+      analyticsOptIn: false,
+      dataExportRequested: false,
+      dataRetentionDays: 180,
+    });
+  });
+
+  it("preserves profile social links during partial updates", async () => {
+    existingRow = {
+      user_id: "6b137c2a-9abb-49e3-a0d3-6ba33092c09e",
+      email: "user@example.com",
+      profile: {
+        display_name: "Test User",
+        bio: "Existing bio",
+        socialLinks: { linkedin: "https://example.com/in/test" },
+      },
+    };
+
+    const result = await settingsRepository.updateUserSettings(
+      "6b137c2a-9abb-49e3-a0d3-6ba33092c09e",
+      "profile",
+      { bio: "Updated bio" },
+    );
+
+    expect(result?.profile).toMatchObject({
+      display_name: "Test User",
+      bio: "Updated bio",
+      socialLinks: { linkedin: "https://example.com/in/test" },
+    });
+  });
 });

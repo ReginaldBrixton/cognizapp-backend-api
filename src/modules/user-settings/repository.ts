@@ -71,6 +71,12 @@ function hasAnyKey(record: Record<string, unknown>, keys: string[]) {
   return keys.some((key) => record[key] !== undefined);
 }
 
+function withoutUndefinedValues(record: Record<string, unknown>) {
+  return Object.fromEntries(
+    Object.entries(record).filter(([, value]) => value !== undefined),
+  );
+}
+
 function canonicalizeNotifications(value: unknown, applyDefaults = true) {
   const normalized = normalizeSectionValue(value);
   const email = normalizeSectionValue(normalized.email);
@@ -291,7 +297,10 @@ function canonicalizeSection(
         ...rest,
         full_name: pickFirstDefined(normalized.full_name, normalized.fullName),
         avatar_url: pickFirstDefined(normalized.avatar_url, normalized.avatarUrl),
-        socialLinks: normalizeSectionValue(normalized.socialLinks),
+        socialLinks:
+          normalized.socialLinks === undefined
+            ? undefined
+            : normalizeSectionValue(normalized.socialLinks),
         account_type: pickFirstDefined(
           normalized.account_type,
           normalized.accountType,
@@ -400,39 +409,42 @@ function canonicalizeSection(
 
       return {
         ...rest,
-        enabled: pickFirstDefined(normalized.enabled, true),
+        enabled: pickFirstDefined(
+          normalized.enabled,
+          applyDefaults ? true : undefined,
+        ),
         defaultModel: pickFirstDefined(
           normalized.defaultModel,
           normalized.default_model,
           normalized.model,
-          "gemini-3.1-flash-lite",
+          applyDefaults ? "gemini-3.1-flash-lite" : undefined,
         ),
         preferredModels: pickFirstDefined(
           normalized.preferredModels,
           normalized.preferred_models,
-          ["gemini-3.1-flash-lite"],
+          applyDefaults ? ["gemini-3.1-flash-lite"] : undefined,
         ),
         autoComplete: pickFirstDefined(
           normalized.autoComplete,
           normalized.auto_complete,
-          true,
+          applyDefaults ? true : undefined,
         ),
         suggestionsEnabled: pickFirstDefined(
           normalized.suggestionsEnabled,
           normalized.suggestions_enabled,
           normalized.autoSuggestions,
           normalized.auto_suggestions,
-          true,
+          applyDefaults ? true : undefined,
         ),
         historyRetention: pickFirstDefined(
           normalized.historyRetention,
           normalized.history_retention,
-          30,
+          applyDefaults ? 30 : undefined,
         ),
         privacyMode: pickFirstDefined(
           normalized.privacyMode,
           normalized.privacy_mode,
-          false,
+          applyDefaults ? false : undefined,
         ),
       };
     }
@@ -469,12 +481,12 @@ function canonicalizeSection(
         research_interests: pickFirstDefined(
           normalized.researchInterests,
           normalized.research_interests,
-          [],
+          applyDefaults ? [] : undefined,
         ),
         affiliation_verified: pickFirstDefined(
           normalized.affiliationVerified,
           normalized.affiliation_verified,
-          false,
+          applyDefaults ? false : undefined,
         ),
       };
     }
@@ -537,7 +549,9 @@ export const settingsRepository = {
     `;
     const existingValue = existingRows[0]?.[section];
     const existingCanonical = canonicalizeSection(section, existingValue, true);
-    const patchValue = canonicalizeSection(section, data, false);
+    const patchValue = withoutUndefinedValues(
+      canonicalizeSection(section, data, false),
+    );
     const mergedValue = canonicalizeSection(
       section,
       { ...existingCanonical, ...patchValue },
