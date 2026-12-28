@@ -19,6 +19,12 @@ type CostEstimateInput = {
   wordCount?: number;
   deadlineAt?: string;
   correctionCommentCount?: number;
+  slideCount?: number;
+  analysisTypeCount?: number;
+  outputFormatCount?: number;
+  deliverableCount?: number;
+  methodology?: string;
+  plagiarismThreshold?: string;
 };
 
 type LineItem = {
@@ -43,7 +49,7 @@ export type CostEstimateResult = {
   provider: "local" | "cognizapp" | "cache";
 };
 
-const SERVICE_STARTING_PRICES: Record<string, number> = {
+export const SERVICE_STARTING_PRICES: Record<string, number> = {
   "research-diagnostic": 30,
   "proposal-review": 120,
   "chapter-editing": 180,
@@ -52,9 +58,9 @@ const SERVICE_STARTING_PRICES: Record<string, number> = {
   "supervisor-comments": 100,
   "data-analysis": 250,
   "questionnaire-survey": 140,
-  "thesis-formatting": 120,
-  "powerpoint-preparation": 100,
-  "excel-dashboard": 180,
+  "thesis-formatting": 130,
+  "powerpoint-preparation": 110,
+  "excel-dashboard": 190,
   "full-project-support": 500,
   "free-diagnostic": 30,
   "assignment": 10,
@@ -101,8 +107,7 @@ const ACADEMIC_LEVEL_MULTIPLIERS: Record<string, { multiplier: number; label: st
 
 const BASE_PAGES = 10;
 const WORDS_PER_PAGE = 275;
-const PAGE_INCREMENT = 5;
-const PAGE_INCREMENT_MULTIPLIER = 0.1;
+const PAGE_UNIT_MULTIPLIER = 0.02;
 
 interface ScopeMultiplier {
   multiplier: number;
@@ -127,9 +132,79 @@ function academicLevelMultiplier(level?: string): ScopeMultiplier {
 function pageCountMultiplier(pages?: number, wordCount?: number): ScopeMultiplier {
   const effectivePages = Math.max(Number.isFinite(pages) && Number(pages) > 0 ? Number(pages) : 0, Number.isFinite(wordCount) && Number(wordCount) > 0 ? Math.ceil(Number(wordCount) / WORDS_PER_PAGE) : 0);
   if (!effectivePages || effectivePages <= BASE_PAGES) return { multiplier: 1, label: "" };
-  const increments = Math.floor((effectivePages - BASE_PAGES) / PAGE_INCREMENT);
-  const multiplier = 1 + increments * PAGE_INCREMENT_MULTIPLIER;
-  return { multiplier, label: `Extended scope (+${increments * 10}%)` };
+  const increments = Math.max(0, Math.floor(effectivePages) - BASE_PAGES);
+  const multiplier = 1 + increments * PAGE_UNIT_MULTIPLIER;
+  return { multiplier, label: `Extended scope (+${increments * 2}%)` };
+}
+
+function positiveInteger(value?: number) {
+  return Number.isFinite(value) && Number(value) > 0 ? Math.floor(Number(value)) : 0;
+}
+
+type ServiceScopeAdjustment = {
+  rate: number;
+  label: string;
+};
+
+function countedAdjustment(
+  count: number | undefined,
+  included: number,
+  unitRate: number,
+  singular: string,
+  plural: string,
+): ServiceScopeAdjustment | null {
+  const extra = Math.max(0, positiveInteger(count) - included);
+  if (!extra) return null;
+  return {
+    rate: extra * unitRate,
+    label: `Additional ${extra === 1 ? singular : plural} (${extra} × ${unitRate * 100}%)`,
+  };
+}
+
+function serviceScopeAdjustments(input: CostEstimateInput): ServiceScopeAdjustment[] {
+  const serviceTag = selectedServiceTag(input);
+  const adjustments: ServiceScopeAdjustment[] = [];
+  const push = (adjustment: ServiceScopeAdjustment | null) => {
+    if (adjustment) adjustments.push(adjustment);
+  };
+
+  if (["chapter-editing", "thesis-formatting", "proposal-review"].includes(serviceTag)) {
+    const selected = Array.isArray(input.selectedChapters) ? input.selectedChapters : [];
+    const chapterCount = selected.includes("Full Document") ? 1 : selected.length;
+    push(countedAdjustment(chapterCount, 1, 0.1, "chapter", "chapters"));
+  }
+
+  if (serviceTag === "powerpoint-preparation") {
+    push(countedAdjustment(input.slideCount, 10, 0.02, "slide", "slides"));
+  }
+
+  if (["data-analysis", "excel-dashboard"].includes(serviceTag)) {
+    push(countedAdjustment(input.analysisTypeCount, 1, 0.1, "analysis type", "analysis types"));
+    push(countedAdjustment(input.outputFormatCount, 1, 0.1, "output format", "output formats"));
+  }
+
+  if (serviceTag === "full-project-support") {
+    push(countedAdjustment(input.deliverableCount, 1, 0.1, "deliverable", "deliverables"));
+  }
+
+  if (serviceTag === "supervisor-comments") {
+    push(countedAdjustment(input.correctionCommentCount, 5, 0.02, "comment", "comments"));
+  }
+
+  if (serviceTag === "citation-integrity") {
+    if (input.plagiarismThreshold === "medium") {
+      adjustments.push({ rate: 0.1, label: "Moderate plagiarism review (+10%)" });
+    }
+    if (input.plagiarismThreshold === "high") {
+      adjustments.push({ rate: 0.25, label: "High plagiarism rework (+25%)" });
+    }
+  }
+
+  if (["literature-methodology", "questionnaire-survey"].includes(serviceTag) && input.methodology === "mixed") {
+    adjustments.push({ rate: 0.15, label: "Mixed methods scope (+15%)" });
+  }
+
+  return adjustments;
 }
 
 function round(value: number) {
@@ -163,6 +238,11 @@ export function estimateSupportCostLocal(input: CostEstimateInput): CostEstimate
   if (pages.multiplier > 1) {
     const amount = round(basePrice * urgency.multiplier * acad.multiplier * (pages.multiplier - 1));
     if (amount > 0) surcharges.push({ item: pages.label, cost: amount });
+  }
+
+  for (const adjustment of serviceScopeAdjustments(input)) {
+    const amount = round(basePrice * urgency.multiplier * acad.multiplier * adjustment.rate);
+    if (amount > 0) surcharges.push({ item: adjustment.label, cost: amount });
   }
 
   const preDiscount = round(basePrice + surcharges.reduce((sum, item) => sum + item.cost, 0));
