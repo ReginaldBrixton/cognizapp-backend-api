@@ -17,6 +17,7 @@ import { projectDashboardRoutes } from "../modules/project-dashboard/routes";
 import { diagramRoutes } from "../modules/project-diagram/routes";
 import { documentCommentRoutes } from "../modules/project-document-comments/routes";
 import { documentRoutes } from "../modules/project-documents/routes";
+import { formRoutes, publicFormRoutes } from "../modules/project-forms/routes";
 import { noteRoutes } from "../modules/project-notes/routes";
 import { slideRoutes } from "../modules/project-slides/routes";
 import { taskRoutes } from "../modules/project-tasks/routes";
@@ -226,6 +227,8 @@ export async function createApp() {
     .use(documentRoutes)
     .use(documentCommentRoutes)
     .use(slideRoutes)
+    .use(formRoutes)
+    .use(publicFormRoutes)
     .use(noteRoutes)
     .use(taskRoutes)
     .use(taskListRoutes)

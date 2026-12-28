@@ -2,6 +2,7 @@ import { Elysia, t } from "elysia";
 import { HttpError } from "../../lib/errors";
 import { resolveAuth } from "../auth/middleware";
 import { projectService } from "../workspace-projects/service";
+import { formRepository } from "../project-forms/repository";
 import { isValidUuid } from "../../lib/validation";
 import { ok } from "../../lib/http";
 
@@ -29,6 +30,7 @@ export const projectDashboardRoutes = new Elysia({ prefix: "/api/workspace/:work
     }
     const auth = await resolveAuth(headers as any);
     const project = await projectService.getProject(auth.userId, params.workspaceId, params.projectId);
+    const formCount = await formRepository.countByProjectId(params.projectId);
 
     return ok({
       project,
@@ -36,6 +38,7 @@ export const projectDashboardRoutes = new Elysia({ prefix: "/api/workspace/:work
         documentCount: project.documentCount || 0,
         taskCount: project.taskCount || 0,
         completedTasks: project.completedTasks || 0,
+        formCount,
       },
       recentActivity: [],
     });

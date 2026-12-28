@@ -81,6 +81,80 @@ function statementsForMigration(sql: string) {
 // included in the function bundle. Inline migrations guarantee they run.
 // Keys must match the filenames in src/sql/migrations/.
 const INLINE_MIGRATIONS: Record<string, string> = {
+  "085_project_forms.sql": `
+CREATE TABLE IF NOT EXISTS project_forms (
+    id              UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    project_id      UUID        NOT NULL REFERENCES workspace_projects(id) ON DELETE CASCADE,
+    owner_uid       TEXT        NOT NULL,
+    title           TEXT        NOT NULL DEFAULT 'Untitled form',
+    description     TEXT        NOT NULL DEFAULT '',
+    form_schema     JSONB       NOT NULL DEFAULT '{"questions":[]}'::jsonb,
+    status          TEXT        NOT NULL DEFAULT 'draft',
+    share_token     TEXT        NOT NULL,
+    response_count  INTEGER     NOT NULL DEFAULT 0,
+    settings        JSONB       NOT NULL DEFAULT '{}'::jsonb,
+    metadata        JSONB       NOT NULL DEFAULT '{}'::jsonb,
+    published_at    TIMESTAMPTZ,
+    closed_at       TIMESTAMPTZ,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    deleted_at      TIMESTAMPTZ,
+    CONSTRAINT project_forms_status_check CHECK (status IN ('draft', 'published', 'closed', 'archived', 'trashed')),
+    CONSTRAINT project_forms_share_token_shape CHECK (share_token ~ '^[a-f0-9]{32,64}$')
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_project_forms_share_token
+    ON project_forms(share_token)
+    WHERE deleted_at IS NULL;
+CREATE INDEX IF NOT EXISTS idx_project_forms_project
+    ON project_forms(project_id)
+    WHERE deleted_at IS NULL;
+CREATE INDEX IF NOT EXISTS idx_project_forms_owner
+    ON project_forms(owner_uid);
+CREATE INDEX IF NOT EXISTS idx_project_forms_status
+    ON project_forms(status)
+    WHERE deleted_at IS NULL;
+
+CREATE TABLE IF NOT EXISTS project_form_responses (
+    id              UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    form_id         UUID        NOT NULL REFERENCES project_forms(id) ON DELETE CASCADE,
+    answers         JSONB       NOT NULL DEFAULT '{}'::jsonb,
+    respondent      JSONB       NOT NULL DEFAULT '{}'::jsonb,
+    ip_hash         TEXT        NOT NULL DEFAULT '',
+    user_agent      TEXT        NOT NULL DEFAULT '',
+    metadata        JSONB       NOT NULL DEFAULT '{}'::jsonb,
+    submitted_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_project_form_responses_form
+    ON project_form_responses(form_id, submitted_at DESC);
+CREATE INDEX IF NOT EXISTS idx_project_form_responses_ip
+    ON project_form_responses(ip_hash, submitted_at DESC);
+
+CREATE OR REPLACE FUNCTION increment_project_form_response_count()
+RETURNS TRIGGER AS $$
+BEGIN
+    UPDATE project_forms
+    SET response_count = response_count + 1,
+        updated_at = NOW()
+    WHERE id = NEW.form_id;
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS trg_project_form_response_count ON project_form_responses;
+CREATE TRIGGER trg_project_form_response_count
+    AFTER INSERT ON project_form_responses
+    FOR EACH ROW
+    EXECUTE FUNCTION increment_project_form_response_count();
+
+DROP TRIGGER IF EXISTS trg_project_forms_updated_at ON project_forms;
+CREATE TRIGGER trg_project_forms_updated_at
+    BEFORE UPDATE ON project_forms
+    FOR EACH ROW
+    EXECUTE FUNCTION trigger_set_updated_at();
+`,
   "084_complete_foreign_key_indexes.sql": "-- Complete foreign-key index coverage for high-value relational integrity paths.\n-- Audit of 107 foreign keys found 15 FK columns without any supporting index\n-- whose leading column matches the constraint. These indexes accelerate JOINs,\n-- cascading deletes, and SET NULL referential checks as support/referral data grows.\n-- CONCURRENTLY avoids write blocking. Each statement is executed individually by\n-- the migration runner when CONCURRENTLY is present.\n\nCREATE INDEX CONCURRENTLY IF NOT EXISTS idx_role_permissions_permission\n  ON app.role_permissions(permission);\n\nCREATE INDEX CONCURRENTLY IF NOT EXISTS idx_support_payments_proof_file\n  ON app.support_payments(proof_file_id);\n\nCREATE INDEX CONCURRENTLY IF NOT EXISTS idx_support_preview_assets_source_file\n  ON app.support_preview_assets(source_file_id);\n\nCREATE INDEX CONCURRENTLY IF NOT EXISTS idx_support_referral_reward_events_referral\n  ON app.support_referral_reward_events(referral_id);\n\nCREATE INDEX CONCURRENTLY IF NOT EXISTS idx_support_referral_reward_events_request\n  ON app.support_referral_reward_events(request_id);\n\nCREATE INDEX CONCURRENTLY IF NOT EXISTS idx_support_referrals_last_payment\n  ON app.support_referrals(last_payment_id);\n\nCREATE INDEX CONCURRENTLY IF NOT EXISTS idx_support_referrals_referred_client\n  ON app.support_referrals(referred_client_id);\n\nCREATE INDEX CONCURRENTLY IF NOT EXISTS idx_support_requests_discount_code\n  ON app.support_requests(discount_code_id);\n\nCREATE INDEX CONCURRENTLY IF NOT EXISTS idx_support_requests_payment_proof_file\n  ON app.support_requests(payment_proof_file_id);\n\nCREATE INDEX CONCURRENTLY IF NOT EXISTS idx_support_wallet_transactions_payment\n  ON app.support_wallet_transactions(payment_id);\n\nCREATE INDEX CONCURRENTLY IF NOT EXISTS idx_support_wallet_transactions_referral\n  ON app.support_wallet_transactions(referral_id);\n\nCREATE INDEX CONCURRENTLY IF NOT EXISTS idx_support_wallet_transactions_reward_event\n  ON app.support_wallet_transactions(reward_event_id);\n\nCREATE INDEX CONCURRENTLY IF NOT EXISTS idx_tasks_document\n  ON app.tasks(document_id);\n\nCREATE INDEX CONCURRENTLY IF NOT EXISTS idx_users_referred_by_user\n  ON auth.users(referred_by_user_id);\n\nCREATE INDEX CONCURRENTLY IF NOT EXISTS idx_workspace_subscriptions_plan\n  ON app.workspace_subscriptions(plan_id);\n",
   "082_missing_foreign_key_indexes.sql": "-- Add missing indexes on foreign-key columns used in hot lookup paths.\n-- Verified against src/sql/migrations 001-081: these FK columns have no index\n-- whose first column is the FK, no UNIQUE constraint, and no PK coverage.\n--\n-- Each index is created inside its own exception-handling block: in the Vercel\n-- serverless fallback path only a subset of migrations run inline, so a table\n-- may not exist yet on a fresh database. Skipping a missing table keeps the\n-- remaining indexes (and cold start) intact; the index is created on a later\n-- boot once the table exists.\n\nDO $$\nDECLARE\n  stmts text[] := ARRAY[\n    -- Support desk: lookups of orders/quotes/deliveries/previews by request\n    'CREATE INDEX IF NOT EXISTS idx_support_orders_request ON app.support_orders(request_id)',\n    'CREATE INDEX IF NOT EXISTS idx_support_orders_quote ON app.support_orders(quote_id)',\n    'CREATE INDEX IF NOT EXISTS idx_support_quotes_request ON app.support_quotes(request_id)',\n    'CREATE INDEX IF NOT EXISTS idx_support_requests_client ON app.support_requests(client_id)',\n    'CREATE INDEX IF NOT EXISTS idx_support_wallet_transactions_request ON app.support_wallet_transactions(request_id)',\n    'CREATE INDEX IF NOT EXISTS idx_support_deliveries_file ON app.support_deliveries(file_id)',\n    'CREATE INDEX IF NOT EXISTS idx_support_preview_assets_file ON app.support_preview_assets(file_id)',\n    'CREATE INDEX IF NOT EXISTS idx_support_preview_pages_file ON app.support_preview_pages(file_id)',\n    'CREATE INDEX IF NOT EXISTS idx_milestone_file_events_file ON app.milestone_file_events(file_id)',\n    -- Referrals: payout and commission lookups by user/request\n    'CREATE INDEX IF NOT EXISTS idx_referral_payouts_user ON app.referral_payouts(user_id)',\n    'CREATE INDEX IF NOT EXISTS idx_referral_payouts_profile ON app.referral_payouts(payout_profile_id)',\n    'CREATE INDEX IF NOT EXISTS idx_referral_commissions_referred_user ON app.referral_commissions(referred_user_id)',\n    'CREATE INDEX IF NOT EXISTS idx_referral_commissions_relationship ON app.referral_commissions(relationship_id)',\n    'CREATE INDEX IF NOT EXISTS idx_referral_commissions_request ON app.referral_commissions(request_id)',\n    -- Project entities: lookups of tasks by linked document/note/slide\n    'CREATE INDEX IF NOT EXISTS idx_pt_document ON app.project_tasks(document_id) WHERE deleted_at IS NULL',\n    'CREATE INDEX IF NOT EXISTS idx_pt_note ON app.project_tasks(note_id) WHERE deleted_at IS NULL',\n    'CREATE INDEX IF NOT EXISTS idx_pt_slide ON app.project_tasks(slide_id) WHERE deleted_at IS NULL',\n    -- Document tree traversal\n    'CREATE INDEX IF NOT EXISTS idx_documents_parent ON app.documents(parent_id)',\n    'CREATE INDEX IF NOT EXISTS idx_pd_parent ON app.project_documents(parent_id) WHERE deleted_at IS NULL',\n    -- Billing reconciliation\n    'CREATE INDEX IF NOT EXISTS idx_paystack_transactions_support_payment ON app.paystack_transactions(support_payment_id)',\n    'CREATE INDEX IF NOT EXISTS idx_paystack_transactions_plan ON app.paystack_transactions(plan_id)',\n    -- Notifications by actor (admin/system fan-in queries)\n    'CREATE INDEX IF NOT EXISTS idx_notifications_actor ON auth.notifications(actor_id)'\n  ];\n  stmt text;\nBEGIN\n  FOREACH stmt IN ARRAY stmts LOOP\n    BEGIN\n      EXECUTE stmt;\n    EXCEPTION WHEN undefined_table OR undefined_column THEN\n      RAISE NOTICE 'skipping index for missing table/column: %', stmt;\n    END;\n  END LOOP;\nEND $$;\n",
   "081_notification_whatsapp_delivery.sql": "ALTER TABLE auth.notifications\n  ADD COLUMN IF NOT EXISTS delivered_whatsapp BOOLEAN NOT NULL DEFAULT FALSE;\n",
