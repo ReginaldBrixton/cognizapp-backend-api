@@ -184,7 +184,7 @@ function serviceScopeAdjustments(input: CostEstimateInput): ServiceScopeAdjustme
     if (["chapter-editing", "thesis-formatting", "proposal-review"].includes(serviceTag)) {
       const selected = Array.isArray(input.selectedChapters) ? input.selectedChapters : [];
       const chapterCount = selected.includes("Full Document")
-        ? Math.max(DEFAULT_DOCUMENT_CHAPTER_COUNT, positiveInteger(input.documentChapterCount))
+        ? positiveInteger(input.documentChapterCount) || DEFAULT_DOCUMENT_CHAPTER_COUNT
         : selected.length;
       push(countedAdjustment(chapterCount, 1, 0.2, "chapter", "chapters"), serviceTag);
     }

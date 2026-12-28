@@ -121,9 +121,15 @@ describe("support scope pricing", () => {
 			serviceCategory: "chapter-editing",
 			selectedChapters: ["Full Document"],
 		});
+		const shortDocument = estimateSupportCostLocal({
+			serviceCategory: "chapter-editing",
+			selectedChapters: ["Full Document"],
+			documentChapterCount: 3,
+		});
 
 		expect(fullDocument.range.min).toBe(198);
 		expect(fallbackDocument.range.min).toBe(198);
+		expect(shortDocument.range.min).toBe(126);
 		expect(fullDocument.range.min).toBeGreaterThan(twoChapters.range.min);
 	});
 
