@@ -140,6 +140,37 @@ describe("user settings repository row handling", () => {
     });
   });
 
+
+
+  it("syncs profile display and avatar changes back to the auth identity", async () => {
+    existingRow = {
+      user_id: "6b137c2a-9abb-49e3-a0d3-6ba33092c09e",
+      email: "user@example.com",
+      profile: {
+        display_name: "Old Name",
+        full_name: "Old Name",
+        avatar_url: "old-avatar",
+      },
+    };
+    calls.length = 0;
+
+    const result = await settingsRepository.updateUserSettings(
+      "6b137c2a-9abb-49e3-a0d3-6ba33092c09e",
+      "profile",
+      {
+        display_name: "New Name",
+        avatar_url: "data:image/jpeg;base64,abc",
+      },
+    );
+
+    expect(result?.profile).toMatchObject({
+      display_name: "New Name",
+      avatar_url: "data:image/jpeg;base64,abc",
+    });
+    expect(calls.some((call) => call.includes("UPDATE auth.users"))).toBe(true);
+  });
+
+
   it("preserves profile social links during partial updates", async () => {
     existingRow = {
       user_id: "6b137c2a-9abb-49e3-a0d3-6ba33092c09e",

@@ -1,3 +1,4 @@
+import { cache } from "../../lib/cache";
 import { getDb } from "../../lib/db";
 import { normalizeWhatsAppPhoneNumber } from "../../lib/whatsapp";
 import type { UserSettings, UserSection } from "./types";
@@ -505,6 +506,36 @@ function normalizeRow(row: Record<string, unknown>): UserSettings {
 
 type Db = ReturnType<typeof getDb>;
 
+async function syncProfileIdentity(
+  db: Db,
+  userId: string,
+  profile: Record<string, unknown>,
+) {
+  const displayName = typeof profile.display_name === "string" ? profile.display_name : null;
+  const fullName = typeof profile.full_name === "string" ? profile.full_name : null;
+  const avatarUrl = typeof profile.avatar_url === "string" ? profile.avatar_url : null;
+  if (displayName === null && fullName === null && avatarUrl === null) return;
+
+  await db`
+    UPDATE auth.users
+    SET display_name = COALESCE(${displayName}, display_name),
+        full_name = COALESCE(${fullName}, full_name),
+        avatar_url = COALESCE(${avatarUrl}, avatar_url),
+        updated_at = NOW()
+    WHERE id = ${userId}
+  `;
+  await db`
+    UPDATE user_settings
+    SET full_name = COALESCE(${displayName ?? fullName}, full_name),
+        avatar_url = COALESCE(${avatarUrl}, avatar_url)
+    WHERE user_id = ${userId}
+  `;
+  await Promise.all([
+    cache.deletePattern(`auth:me:${userId}`),
+    cache.deletePattern(`auth:resolved:*:${userId}`),
+  ]);
+}
+
 async function ensureUserSettingsRow(db: Db, userId: string) {
   const users = await db`
     SELECT email, display_name, full_name, avatar_url
@@ -569,7 +600,15 @@ export const settingsRepository = {
       WHERE user_id = ${userId}
       RETURNING *
     `;
-    if (rows[0]) return normalizeRow(rows[0] as Record<string, unknown>);
+    const shouldSyncIdentity = section === "profile" && ["display_name", "full_name", "avatar_url"].some((key) => patchValue[key] !== undefined);
+    if (rows[0]) {
+      if (shouldSyncIdentity) {
+        await syncProfileIdentity(db, userId, mergedValue);
+        rows[0].full_name = typeof mergedValue.display_name === "string" ? mergedValue.display_name : rows[0].full_name;
+        rows[0].avatar_url = typeof mergedValue.avatar_url === "string" ? mergedValue.avatar_url : rows[0].avatar_url;
+      }
+      return normalizeRow(rows[0] as Record<string, unknown>);
+    }
 
     await ensureUserSettingsRow(db, userId);
     const retry = await db`
@@ -579,6 +618,11 @@ export const settingsRepository = {
       WHERE user_id = ${userId}
       RETURNING *
     `;
+    if (retry[0] && shouldSyncIdentity) {
+      await syncProfileIdentity(db, userId, mergedValue);
+      retry[0].full_name = typeof mergedValue.display_name === "string" ? mergedValue.display_name : retry[0].full_name;
+      retry[0].avatar_url = typeof mergedValue.avatar_url === "string" ? mergedValue.avatar_url : retry[0].avatar_url;
+    }
     return retry[0] ? normalizeRow(retry[0] as Record<string, unknown>) : null;
   },
 
