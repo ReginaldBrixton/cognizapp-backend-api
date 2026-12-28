@@ -13,6 +13,7 @@ import {
 import type {
   CreateFormInput,
   FormFilter,
+  FormQuestion,
   GeneratedFormPayload,
   ProjectForm,
   ProjectFormResponse,
@@ -60,21 +61,61 @@ function csvValue(value: unknown) {
   return `"${text.replace(/"/g, '""')}"`;
 }
 
+function isQuestionSnapshot(value: unknown): value is FormQuestion {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const record = value as Record<string, unknown>;
+  return typeof record.id === "string" && typeof record.title === "string" && typeof record.type === "string";
+}
+
+function responseQuestionSnapshots(response: ProjectFormResponse, form: ProjectForm) {
+  const snapshots = response.metadata.questionSnapshots;
+  if (Array.isArray(snapshots) && snapshots.every(isQuestionSnapshot)) {
+    return snapshots;
+  }
+  return form.formSchema.questions;
+}
+
+function questionColumnKey(question: Pick<FormQuestion, "id" | "title">) {
+  return JSON.stringify([question.id, question.title]);
+}
+
+function responseQuestionColumns(form: ProjectForm, responses: ProjectFormResponse[]) {
+  const columns: Array<Pick<FormQuestion, "id" | "title"> & { key: string }> = [];
+  const seen = new Set<string>();
+  const addQuestion = (question: Pick<FormQuestion, "id" | "title">) => {
+    const key = questionColumnKey(question);
+    if (seen.has(key)) return;
+    seen.add(key);
+    columns.push({ key, id: question.id, title: question.title });
+  };
+
+  for (const response of [...responses].reverse()) {
+    for (const question of responseQuestionSnapshots(response, form)) addQuestion(question);
+  }
+  for (const question of form.formSchema.questions) addQuestion(question);
+  return columns;
+}
+
 function buildResponsesCsv(form: ProjectForm, responses: ProjectFormResponse[]) {
+  const columns = responseQuestionColumns(form, responses);
   const headers = [
     "Submitted at",
     "Respondent name",
     "Respondent email",
-    ...form.formSchema.questions.map((question) => question.title),
+    ...columns.map((question) => question.title),
   ];
   const lines = [headers.map(csvValue).join(",")];
   for (const response of responses) {
+    const snapshots = responseQuestionSnapshots(response, form);
+    const snapshotKeys = new Set(snapshots.map((question) => questionColumnKey(question)));
     lines.push(
       [
         response.submittedAt,
         response.respondent.name ?? "",
         response.respondent.email ?? "",
-        ...form.formSchema.questions.map((question) => response.answers[question.id] ?? ""),
+        ...columns.map((question) =>
+          snapshotKeys.has(question.key) ? response.answers[question.id] ?? "" : "",
+        ),
       ]
         .map(csvValue)
         .join(","),
@@ -176,10 +217,15 @@ export const formService = {
     data: UpdateFormInput,
   ) {
     await verifyProjectAccess(userId, workspaceId, projectId);
-    requireForm(await formRepository.findById(formId), projectId);
+    const current = requireForm(await formRepository.findById(formId), projectId);
     const update: UpdateFormInput & { formSchema?: unknown } = { ...data };
+    const nextSchema = data.formSchema !== undefined ? normalizeFormSchema(data.formSchema) : current.formSchema;
     if (data.formSchema !== undefined) {
-      update.formSchema = normalizeFormSchema(data.formSchema);
+      update.formSchema = nextSchema;
+    }
+    const nextStatus = data.status ?? current.status;
+    if (nextStatus === "published" && nextSchema.questions.length === 0) {
+      throw new HttpError(400, "empty_form", "Add at least one question before publishing");
     }
     if (data.title !== undefined) update.title = data.title.trim().slice(0, 200) || "Untitled form";
     if (data.description !== undefined) update.description = data.description.trim().slice(0, 5000);
@@ -298,7 +344,7 @@ export const formService = {
       respondent,
       ipHash,
       userAgent: (input.userAgent || "").slice(0, 500),
-      metadata: {},
+      metadata: { questionSnapshots: form.formSchema.questions },
     });
     return {
       id: response.id,
@@ -320,16 +366,17 @@ export const formService = {
     await verifyProjectAccess(userId, workspaceId, projectId);
     const form = requireForm(await formRepository.findById(formId), projectId);
     const result = await formRepository.listResponses(formId, page, limit);
+    const allResponses = await formRepository.listAllResponses(formId);
     return {
       ...result,
-      summary: summarizeResponses(form, result.responses),
+      summary: summarizeResponses(form, allResponses),
     };
   },
 
   async exportResponsesCsv(userId: string, workspaceId: string, projectId: string, formId: string) {
     await verifyProjectAccess(userId, workspaceId, projectId);
     const form = requireForm(await formRepository.findById(formId), projectId);
-    const { responses } = await formRepository.listResponses(formId, 1, 500);
+    const responses = await formRepository.listAllResponses(formId);
     return {
       filename: `${form.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "form"}-responses.csv`,
       csv: buildResponsesCsv(form, responses),

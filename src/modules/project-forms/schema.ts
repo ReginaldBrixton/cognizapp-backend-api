@@ -103,6 +103,7 @@ export function normalizeFormSchema(input: unknown): FormSchema {
     throw new HttpError(400, "too_many_questions", "A form can have at most 100 questions");
   }
 
+  const questionIds = new Set<string>();
   const questions = rawQuestions.map((raw, index): FormQuestion => {
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
       throw new HttpError(400, "invalid_question", `Question ${index + 1} must be an object`);
@@ -124,8 +125,14 @@ export function normalizeFormSchema(input: unknown): FormSchema {
       throw new HttpError(400, "invalid_scale", `"${title}" scale max must be greater than min`);
     }
 
+    const id = cleanString(record.id, 80) || randomUUID();
+    if (questionIds.has(id)) {
+      throw new HttpError(400, "duplicate_question_id", `Question ${index + 1} reuses an id`);
+    }
+    questionIds.add(id);
+
     return {
-      id: cleanString(record.id, 80) || randomUUID(),
+      id,
       type,
       title,
       description: cleanString(record.description ?? record.helpText, 1000),

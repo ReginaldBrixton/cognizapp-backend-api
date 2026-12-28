@@ -4,6 +4,8 @@ import { getNextGeminiKey } from "./gemini-keys";
 
 const GEMINI_EXTRACT_MODEL =
   process.env.COGNIZAP_WIZARD_EXTRACT_MODEL?.trim() || "gemini-3.1-flash-lite";
+const MAX_DOCX_XML_ENTRY_BYTES = 2 * 1024 * 1024;
+const MAX_DOCX_EXTRACTED_BYTES = 8 * 1024 * 1024;
 
 export type GeminiExtractionFile = {
   buffer: Buffer;
@@ -115,6 +117,7 @@ function extractDocxText(buffer: Buffer) {
 
 function readZipEntries(buffer: Buffer) {
   const entries = new Map<string, string>();
+  let extractedBytes = 0;
   const eocdOffset = findEndOfCentralDirectory(buffer);
   if (eocdOffset < 0) return entries;
 
@@ -129,6 +132,7 @@ function readZipEntries(buffer: Buffer) {
 
     const compressionMethod = buffer.readUInt16LE(offset + 10);
     const compressedSize = buffer.readUInt32LE(offset + 20);
+    const uncompressedSize = buffer.readUInt32LE(offset + 24);
     const fileNameLength = buffer.readUInt16LE(offset + 28);
     const extraFieldLength = buffer.readUInt16LE(offset + 30);
     const fileCommentLength = buffer.readUInt16LE(offset + 32);
@@ -155,18 +159,29 @@ function readZipEntries(buffer: Buffer) {
     const fileName = buffer.subarray(fileNameStart, fileNameEnd).toString("utf8").replace(/\\/g, "/");
     const compressed = buffer.subarray(dataStart, dataEnd);
 
-    if (fileName.endsWith(".xml")) {
+    if (
+      fileName.endsWith(".xml") &&
+      uncompressedSize <= MAX_DOCX_XML_ENTRY_BYTES &&
+      extractedBytes + uncompressedSize <= MAX_DOCX_EXTRACTED_BYTES
+    ) {
       try {
         const data =
           compressionMethod === 0
             ? compressed
             : compressionMethod === 8
-              ? inflateRawSync(compressed)
+              ? inflateRawSync(compressed, { maxOutputLength: MAX_DOCX_XML_ENTRY_BYTES + 1 })
               : null;
 
-        if (data) entries.set(fileName, data.toString("utf8"));
+        if (
+          data &&
+          data.length <= MAX_DOCX_XML_ENTRY_BYTES &&
+          extractedBytes + data.length <= MAX_DOCX_EXTRACTED_BYTES
+        ) {
+          entries.set(fileName, data.toString("utf8"));
+          extractedBytes += data.length;
+        }
       } catch {
-        // Skip malformed entries; other DOCX parts may still be readable.
+        // Skip malformed or over-expanded entries; other DOCX parts may still be readable.
       }
     }
 
@@ -188,6 +203,7 @@ function wordXmlToText(xml: string) {
   return decodeXmlEntities(
     xml
       .replace(/<w:tab\s*\/>/g, "\t")
+      .replace(/<w:(?:br|cr)(?:\s+[^>]*)?\/>/g, "\n")
       .replace(/<\/w:p>/g, "\n")
       .replace(/<\/w:tr>/g, "\n")
       .replace(/<\/w:tc>/g, "\t")

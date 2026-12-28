@@ -79,9 +79,15 @@ export const formRepository = {
   async findByShareToken(shareToken: string): Promise<ProjectForm | null> {
     const db = getDb();
     const rows = await db`
-      SELECT * FROM project_forms
-      WHERE share_token = ${shareToken}
-      AND deleted_at IS NULL
+      SELECT f.* FROM project_forms f
+      JOIN workspace_projects p
+        ON p.id = f.project_id
+        AND p.deleted_at IS NULL
+      JOIN workspaces w
+        ON w.id = p.workspace_id
+        AND w.deleted_at IS NULL
+      WHERE f.share_token = ${shareToken}
+      AND f.deleted_at IS NULL
     `;
     return rows[0] ? this.mapRowToForm(rows[0]) : null;
   },
@@ -189,6 +195,26 @@ export const formRepository = {
       responses: rows.map((row) => this.mapRowToResponse(row)),
       total: Number(countRow?.count ?? 0),
     };
+  },
+
+  async listAllResponses(formId: string, batchSize = 500): Promise<ProjectFormResponse[]> {
+    const db = getDb();
+    const safeBatchSize = Math.max(1, Math.min(500, batchSize));
+    const responses: ProjectFormResponse[] = [];
+
+    while (true) {
+      const rows = await db`
+        SELECT * FROM project_form_responses
+        WHERE form_id = ${formId}
+        ORDER BY submitted_at DESC
+        LIMIT ${safeBatchSize}
+        OFFSET ${responses.length}
+      `;
+      responses.push(...rows.map((row) => this.mapRowToResponse(row)));
+      if (rows.length < safeBatchSize) break;
+    }
+
+    return responses;
   },
 
   mapRowToForm(row: Record<string, unknown>): ProjectForm {
