@@ -98,7 +98,7 @@ export const miscRoutes = new Elysia()
     "/cost-estimate",
     async ({ headers, body }) => {
       await resolveAuth(headers);
-      const estimate = await estimateSupportCost(body);
+      const estimate = await estimateSupportCost(requestEstimateInputFromBody(body));
       return ok({ data: estimate, message: "Cost estimate ready" });
     },
     {

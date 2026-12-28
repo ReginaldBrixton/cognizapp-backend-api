@@ -238,7 +238,15 @@ export const clientRequestRoutes = new Elysia()
       const finalAmount = roundMoney(Math.max(basePaymentSchedule.paymentAmount - discountAmount, 0));
       const paymentSchedule = finalAmount === basePaymentSchedule.paymentAmount
         ? basePaymentSchedule
-        : buildPaymentSchedule({ ...pricingBody, costEstimate: { total: finalAmount } });
+        : buildPaymentSchedule({
+          ...pricingBody,
+          costEstimate: {
+            ...pricingBody.costEstimate,
+            total: finalAmount,
+            min: finalAmount,
+            max: finalAmount,
+          },
+        });
       const [request] = await db.begin(async (tx) => {
         const [req] = await tx`
           INSERT INTO support_requests (
@@ -434,7 +442,15 @@ export const clientRequestRoutes = new Elysia()
       const finalAmount = roundMoney(Math.max(basePaymentSchedule.paymentAmount - discountAmount, 0));
       const paymentSchedule = finalAmount === basePaymentSchedule.paymentAmount
         ? basePaymentSchedule
-        : buildPaymentSchedule({ ...pricingBody, costEstimate: { total: finalAmount } });
+        : buildPaymentSchedule({
+          ...pricingBody,
+          costEstimate: {
+            ...pricingBody.costEstimate,
+            total: finalAmount,
+            min: finalAmount,
+            max: finalAmount,
+          },
+        });
       await db`
         INSERT INTO support_request_versions (
           request_id, version_number, snapshot_payload, changed_by, change_reason

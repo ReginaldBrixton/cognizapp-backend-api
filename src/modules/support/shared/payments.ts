@@ -4,23 +4,7 @@
 
 import { HttpError } from "../../../lib/errors";
 import { DEFAULT_SUPPORT_TIMEZONE } from "../constants";
-
-const SERVICE_STARTING_PRICES: Record<string, number> = {
-	"research-diagnostic": 30,
-	"proposal-review": 120,
-	"chapter-editing": 180,
-	"literature-methodology": 160,
-	"citation-integrity": 90,
-	"supervisor-comments": 100,
-	"data-analysis": 250,
-	"questionnaire-survey": 140,
-	"thesis-formatting": 120,
-	"powerpoint-preparation": 100,
-	"excel-dashboard": 180,
-	"full-project-support": 500,
-	"free-diagnostic": 30,
-	assignment: 10,
-};
+import { estimateSupportCostLocal, SERVICE_STARTING_PRICES } from "../cost-estimation";
 
 const LAUNCH_DISCOUNT_RATE = 0.5;
 
@@ -35,52 +19,6 @@ const LOCKED_CLIENT_EDIT_PAYMENT_STATUSES = new Set([
 	"refunded",
 ]);
 
-// ── Scope multipliers (mirrors cost-estimation.ts) ───────────────────────────
-
-const URGENCY_MULTIPLIERS = [
-	{ maxDays: 3, multiplier: 1.5 },
-	{ maxDays: 7, multiplier: 1.25 },
-	{ maxDays: 14, multiplier: 1.1 },
-	{ maxDays: Infinity, multiplier: 1 },
-];
-
-const ACADEMIC_LEVEL_MULTIPLIERS: Record<string, number> = {
-	undergraduate: 1,
-	bachelor: 1,
-	master: 1.2,
-	masters: 1.2,
-	graduate: 1.2,
-	phd: 1.4,
-	doctorate: 1.4,
-	doctoral: 1.4,
-};
-
-const BASE_PAGES = 10;
-const BASE_WORDS = 2750;
-const PAGE_INCREMENT = 5;
-const PAGE_INCREMENT_MULTIPLIER = 0.1;
-
-function urgencyMultiplier(deadlineAt?: string): number {
-	if (!deadlineAt) return 1;
-	const deadline = new Date(deadlineAt);
-	if (Number.isNaN(deadline.getTime())) return 1;
-	const days = (deadline.getTime() - Date.now()) / (1000 * 60 * 60 * 24);
-	const tier = URGENCY_MULTIPLIERS.find((t) => days <= t.maxDays);
-	return tier?.multiplier ?? 1;
-}
-
-function academicLevelMultiplier(level?: string): number {
-	const key = (level || "").toLowerCase().trim();
-	return ACADEMIC_LEVEL_MULTIPLIERS[key] ?? 1;
-}
-
-function pageCountMultiplier(pages?: number, wordCount?: number): number {
-	const effectivePages = pages ?? (wordCount ? Math.ceil(wordCount / BASE_WORDS) : 0);
-	if (!effectivePages || effectivePages <= BASE_PAGES) return 1;
-	const increments = Math.floor((effectivePages - BASE_PAGES) / PAGE_INCREMENT);
-	return 1 + increments * PAGE_INCREMENT_MULTIPLIER;
-}
-
 export function roundMoney(value: number) {
 	return Math.round((Number(value) || 0) * 100) / 100;
 }
@@ -89,32 +27,23 @@ export function calculatePaymentAmount(body: Record<string, any>) {
 	const serviceTags = Array.isArray(body.serviceTags) ? body.serviceTags.map(String) : [];
 	if (serviceTags.includes("assignment") || body.serviceCategory === "assignment") return 10;
 
-	const pricedTags = serviceTags.filter((tag) => SERVICE_STARTING_PRICES[tag] !== undefined);
-	if (pricedTags.length > 0) {
-		const basePrice = pricedTags.reduce(
-			(sum, tag) => sum + (SERVICE_STARTING_PRICES[tag] ?? 0),
-			0,
-		);
-
-		const urgency = urgencyMultiplier(body.deadlineAt);
-		const acad = academicLevelMultiplier(body.academicLevel);
-		const pages = pageCountMultiplier(body.pages, body.wordCount);
-
-		const multiplied = basePrice * urgency * acad * pages;
-		const discount = roundMoney(multiplied * LAUNCH_DISCOUNT_RATE);
-		return Math.max(0, roundMoney(multiplied - discount));
-	}
-
 	const estimate =
 		body.costEstimate && typeof body.costEstimate === "object" ? body.costEstimate : null;
-	if (estimate !== null) {
-		const hasExplicitTotal =
-			"total" in estimate || "min" in estimate || ("range" in estimate && estimate.range);
-		const estimateTotal = Number(estimate.total ?? estimate.range?.min ?? estimate.min ?? 0);
-		if (Number.isFinite(estimateTotal) && estimateTotal > 0) {
-			return roundMoney(estimateTotal);
-		}
-		if (hasExplicitTotal && estimateTotal === 0) {
+	const estimateTotal = Number(estimate?.total ?? estimate?.range?.min ?? estimate?.min ?? 0);
+	if (
+		estimate?.provider === "server-local" &&
+		Number.isFinite(estimateTotal) &&
+		estimateTotal > 0
+	) {
+		return roundMoney(estimateTotal);
+	}
+
+	const localEstimate = estimateSupportCostLocal(body);
+	if (localEstimate.range.min > 0) return roundMoney(localEstimate.range.min);
+
+	if (estimate !== null && Number.isFinite(estimateTotal)) {
+		if (estimateTotal > 0) return roundMoney(estimateTotal);
+		if ("total" in estimate || "min" in estimate || ("range" in estimate && estimate.range)) {
 			return 0;
 		}
 	}
@@ -188,6 +117,20 @@ export function assertClientRequestEditable(request: Record<string, any>) {
 }
 
 export function buildDraftPayload(body: Record<string, any>) {
+	const presentationConfig = body.presentation_config ?? body.presentationConfig ?? null;
+	const fullProjectConfig = body.full_project_config ?? body.fullProjectConfig ?? null;
+	const dataAnalysisConfig = body.data_analysis_config ?? body.dataAnalysisConfig ?? null;
+	const documentConfig = body.document_config ?? body.documentConfig ?? null;
+	const researchConfig = body.research_config ?? body.researchConfig ?? null;
+	const citationConfig = body.citation_config ?? body.citationConfig ?? null;
+	const supervisorConfig = body.supervisor_config ?? body.supervisorConfig ?? null;
+	const assignmentConfig = body.assignment_config ?? body.assignmentConfig ?? null;
+	const rootSelectedChapters = Array.isArray(body.selectedChapters) ? body.selectedChapters : [];
+	const nestedSelectedChapters = documentConfig && Array.isArray(documentConfig.selectedChapters)
+		? documentConfig.selectedChapters
+		: [];
+	const selectedChapters = rootSelectedChapters.length > 0 ? rootSelectedChapters : nestedSelectedChapters;
+
 	return {
 		serviceCategory: Array.isArray(body.serviceTags) ? body.serviceTags[0] ?? "" : "",
 		subServices: Array.isArray(body.serviceTags) ? body.serviceTags.slice(1) : [],
@@ -216,23 +159,29 @@ export function buildDraftPayload(body: Record<string, any>) {
 		paymentMethod: body.paymentMethod ?? "",
 		depositPercent: 100,
 		scopeType: body.scopeType ?? "",
-		selectedChapters: Array.isArray(body.selectedChapters) ? body.selectedChapters : [],
+		selectedChapters,
 		dataCollectionOwner: body.dataCollectionOwner ?? "",
 		analysisOwner: body.analysisOwner ?? "",
 		includeSlides: body.includeSlides ?? false,
 		assistance24x7: body.assistance24x7 ?? false,
 		correctionCommentCount: body.correctionCommentCount ?? null,
+		analysisTypeCount: body.analysisTypeCount ?? null,
+		outputFormatCount: body.outputFormatCount ?? null,
+		deliverableCount: body.deliverableCount ?? null,
+		documentChapterCount: body.documentChapterCount ?? null,
+		methodology: body.methodology ?? null,
+		plagiarismThreshold: body.plagiarismThreshold ?? null,
 		assignmentInstructions: body.assignmentInstructions ?? null,
-		presentation_config: body.presentation_config ?? null,
-		full_project_config: body.full_project_config ?? null,
-		data_analysis_config: body.data_analysis_config ?? null,
-		document_config: body.document_config ?? null,
-		research_config: body.research_config ?? null,
-		citation_config: body.citation_config ?? null,
-		supervisor_config: body.supervisor_config ?? null,
+		presentation_config: presentationConfig,
+		full_project_config: fullProjectConfig,
+		data_analysis_config: dataAnalysisConfig,
+		document_config: documentConfig,
+		research_config: researchConfig,
+		citation_config: citationConfig,
+		supervisor_config: supervisorConfig,
 		slideCount: body.slideCount ?? null,
 		assignment_config:
-			body.assignment_config ??
+			assignmentConfig ??
 			(body.assignmentInstructions ? { instructions: body.assignmentInstructions } : null),
 		costEstimate: body.costEstimate ?? null,
 	};
