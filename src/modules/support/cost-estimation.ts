@@ -183,10 +183,15 @@ function serviceScopeAdjustments(input: CostEstimateInput): ServiceScopeAdjustme
   for (const serviceTag of serviceTags) {
     if (["chapter-editing", "thesis-formatting", "proposal-review"].includes(serviceTag)) {
       const selected = Array.isArray(input.selectedChapters) ? input.selectedChapters : [];
-      const chapterCount = selected.includes("Full Document")
+      const isFullDocument = selected.includes("Full Document");
+      const chapterCount = isFullDocument
         ? positiveInteger(input.documentChapterCount) || DEFAULT_DOCUMENT_CHAPTER_COUNT
         : selected.length;
-      push(countedAdjustment(chapterCount, 1, 0.2, "chapter", "chapters"), serviceTag);
+      const chapterAdjustment = countedAdjustment(chapterCount, 1, 0.5, "chapter", "chapters");
+      if (chapterAdjustment && isFullDocument) {
+        chapterAdjustment.label = `Full Document — ${chapterCount} sections (${chapterCount - 1} × 50%)`;
+      }
+      push(chapterAdjustment, serviceTag);
     }
 
     if (serviceTag === "powerpoint-preparation") {

@@ -10,7 +10,7 @@ describe("support scope pricing", () => {
 		expect(estimateSupportCostLocal({ serviceCategory: "data-analysis", analysisTypeCount: 3, outputFormatCount: 2 }).range.min).toBe(162.5);
 		expect(estimateSupportCostLocal({ serviceCategory: "full-project-support", deliverableCount: 5 }).range.min).toBe(350);
 		expect(estimateSupportCostLocal({ serviceCategory: "supervisor-comments", correctionCommentCount: 8 }).range.min).toBe(53);
-		expect(estimateSupportCostLocal({ serviceCategory: "chapter-editing", selectedChapters: ["Chapter 1", "Chapter 2", "Chapter 3"] }).range.min).toBe(126);
+		expect(estimateSupportCostLocal({ serviceCategory: "chapter-editing", selectedChapters: ["Chapter 1", "Chapter 2", "Chapter 3"] }).range.min).toBe(180);
 	});
 
 	it("prices citation and mixed-method complexity", () => {
@@ -103,7 +103,7 @@ describe("support scope pricing", () => {
 		});
 
 		expect(input.selectedChapters).toHaveLength(3);
-		expect(estimateSupportCostLocal(input).range.min).toBe(126);
+		expect(estimateSupportCostLocal(input).range.min).toBe(180);
 	});
 
 	it("prices a full document by its extracted chapter count", () => {
@@ -127,9 +127,11 @@ describe("support scope pricing", () => {
 			documentChapterCount: 3,
 		});
 
-		expect(fullDocument.range.min).toBe(198);
-		expect(fallbackDocument.range.min).toBe(198);
-		expect(shortDocument.range.min).toBe(126);
+		expect(twoChapters.range.min).toBe(135);
+		expect(fullDocument.range.min).toBe(360);
+		expect(fallbackDocument.range.min).toBe(360);
+		expect(shortDocument.range.min).toBe(180);
+		expect(fullDocument.breakdown.some((item) => item.item === "Full Document — 7 sections (6 × 50%)")).toBe(true);
 		expect(fullDocument.range.min).toBeGreaterThan(twoChapters.range.min);
 	});
 
