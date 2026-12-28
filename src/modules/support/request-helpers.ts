@@ -91,6 +91,7 @@ export function requestEstimateInputFromBody(body: Record<string, any>) {
 			: body.serviceCategory,
 		serviceTags: Array.isArray(body.serviceTags) ? body.serviceTags : [],
 		...scopePricingFields(body),
+		budget: positiveNumber(body.budget),
 		budgetMin: Number(body.budgetMin ?? 0) || undefined,
 		budgetMax: Number(body.budgetMax ?? 0) || undefined,
 		dataCollectionOwner: body.dataCollectionOwner,

@@ -139,4 +139,16 @@ describe("support scope pricing", () => {
 		expect(input.serviceCategory).toBe("citation-integrity");
 		expect(estimateSupportCostLocal(input).range.min).toBe(45);
 	});
+
+	it("counteroffers estimate requests with insufficient budgets", () => {
+		const input = requestEstimateInputFromBody({
+			serviceCategory: "citation-integrity",
+			budget: 20,
+		});
+		const estimate = estimateSupportCostLocal(input);
+
+		expect(input.budget).toBe(20);
+		expect(estimate.accepted).toBe(false);
+		expect(estimate.counterOffer).toBe(45);
+	});
 });
