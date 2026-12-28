@@ -23,6 +23,7 @@ type CostEstimateInput = {
   analysisTypeCount?: number;
   outputFormatCount?: number;
   deliverableCount?: number;
+  documentChapterCount?: number;
   methodology?: string;
   plagiarismThreshold?: string;
 };
@@ -181,7 +182,9 @@ function serviceScopeAdjustments(input: CostEstimateInput): ServiceScopeAdjustme
   for (const serviceTag of serviceTags) {
     if (["chapter-editing", "thesis-formatting", "proposal-review"].includes(serviceTag)) {
       const selected = Array.isArray(input.selectedChapters) ? input.selectedChapters : [];
-      const chapterCount = selected.includes("Full Document") ? 1 : selected.length;
+      const chapterCount = selected.includes("Full Document")
+        ? Math.max(1, positiveInteger(input.documentChapterCount))
+        : selected.length;
       push(countedAdjustment(chapterCount, 1, 0.1, "chapter", "chapters"), serviceTag);
     }
 

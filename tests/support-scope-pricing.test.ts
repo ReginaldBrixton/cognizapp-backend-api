@@ -105,4 +105,31 @@ describe("support scope pricing", () => {
 		expect(input.selectedChapters).toHaveLength(3);
 		expect(estimateSupportCostLocal(input).range.min).toBe(108);
 	});
+
+	it("prices a full document by its extracted chapter count", () => {
+		const fullDocument = estimateSupportCostLocal({
+			serviceCategory: "chapter-editing",
+			selectedChapters: ["Full Document"],
+			documentChapterCount: 7,
+		});
+		const twoChapters = estimateSupportCostLocal({
+			serviceCategory: "chapter-editing",
+			selectedChapters: ["Chapter 1", "Chapter 2"],
+		});
+
+		expect(fullDocument.range.min).toBe(144);
+		expect(fullDocument.range.min).toBeGreaterThan(twoChapters.range.min);
+	});
+
+	it("uses outlined slides when the numeric slide count is blank", () => {
+		const input = requestEstimateInputFromBody({
+			serviceTags: ["powerpoint-preparation"],
+			presentation_config: {
+				slideOutline: Array.from({ length: 12 }, (_, index) => `Slide ${index + 1}`),
+			},
+		});
+
+		expect(input.slideCount).toBe(12);
+		expect(estimateSupportCostLocal(input).range.min).toBe(57.2);
+	});
 });

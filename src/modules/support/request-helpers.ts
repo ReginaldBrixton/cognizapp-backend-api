@@ -31,10 +31,18 @@ function scopePricingFields(source: Record<string, any>) {
 	const rootSelectedChapters = Array.isArray(source.selectedChapters) ? source.selectedChapters : [];
 	const nestedSelectedChapters = Array.isArray(documentConfig.selectedChapters) ? documentConfig.selectedChapters : [];
 	const selectedChapters = rootSelectedChapters.length > 0 ? rootSelectedChapters : nestedSelectedChapters;
+	const extractedChapterCount = Array.isArray(documentConfig.extractedChapters)
+		? documentConfig.extractedChapters.filter((chapter) => chapter !== "Full Document").length
+		: 0;
 
 	return {
 		selectedChapters,
-		slideCount: maxPositive(source.slideCount, presentation.slideCount),
+		documentChapterCount: maxPositive(source.documentChapterCount, extractedChapterCount),
+		slideCount: maxPositive(
+			source.slideCount,
+			presentation.slideCount,
+			Array.isArray(presentation.slideOutline) ? presentation.slideOutline.length : 0,
+		),
 		analysisTypeCount: maxPositive(
 			source.analysisTypeCount,
 			Array.isArray(dataAnalysis.analysisTypes) ? dataAnalysis.analysisTypes.length : 0,

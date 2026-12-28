@@ -168,6 +168,7 @@ export function buildDraftPayload(body: Record<string, any>) {
 		analysisTypeCount: body.analysisTypeCount ?? null,
 		outputFormatCount: body.outputFormatCount ?? null,
 		deliverableCount: body.deliverableCount ?? null,
+		documentChapterCount: body.documentChapterCount ?? null,
 		methodology: body.methodology ?? null,
 		plagiarismThreshold: body.plagiarismThreshold ?? null,
 		assignmentInstructions: body.assignmentInstructions ?? null,
