@@ -132,4 +132,11 @@ describe("support scope pricing", () => {
 		expect(input.slideCount).toBe(12);
 		expect(estimateSupportCostLocal(input).range.min).toBe(57.2);
 	});
+
+	it("quotes category-only estimate requests", () => {
+		const input = requestEstimateInputFromBody({ serviceCategory: "citation-integrity" });
+
+		expect(input.serviceCategory).toBe("citation-integrity");
+		expect(estimateSupportCostLocal(input).range.min).toBe(45);
+	});
 });

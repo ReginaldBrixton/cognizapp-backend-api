@@ -86,7 +86,9 @@ export function requestEstimateInput(request: Record<string, any>) {
 export function requestEstimateInputFromBody(body: Record<string, any>) {
 	return {
 		academicLevel: body.academicLevel,
-		serviceCategory: Array.isArray(body.serviceTags) ? body.serviceTags[0] : undefined,
+		serviceCategory: Array.isArray(body.serviceTags) && body.serviceTags.length > 0
+			? body.serviceTags[0]
+			: body.serviceCategory,
 		serviceTags: Array.isArray(body.serviceTags) ? body.serviceTags : [],
 		...scopePricingFields(body),
 		budgetMin: Number(body.budgetMin ?? 0) || undefined,
