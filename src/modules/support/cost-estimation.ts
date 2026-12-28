@@ -186,7 +186,7 @@ function serviceScopeAdjustments(input: CostEstimateInput): ServiceScopeAdjustme
       const chapterCount = selected.includes("Full Document")
         ? positiveInteger(input.documentChapterCount) || DEFAULT_DOCUMENT_CHAPTER_COUNT
         : selected.length;
-      push(countedAdjustment(chapterCount, 1, 0.2, "chapter", "chapters"), serviceTag);
+      push(countedAdjustment(chapterCount, 1, 0.5, "chapter", "chapters"), serviceTag);
     }
 
     if (serviceTag === "powerpoint-preparation") {
