@@ -107,6 +107,7 @@ const ACADEMIC_LEVEL_MULTIPLIERS: Record<string, { multiplier: number; label: st
 };
 
 const BASE_PAGES = 10;
+const DEFAULT_DOCUMENT_CHAPTER_COUNT = 7;
 const WORDS_PER_PAGE = 275;
 const PAGE_UNIT_MULTIPLIER = 0.02;
 
@@ -183,9 +184,9 @@ function serviceScopeAdjustments(input: CostEstimateInput): ServiceScopeAdjustme
     if (["chapter-editing", "thesis-formatting", "proposal-review"].includes(serviceTag)) {
       const selected = Array.isArray(input.selectedChapters) ? input.selectedChapters : [];
       const chapterCount = selected.includes("Full Document")
-        ? Math.max(1, positiveInteger(input.documentChapterCount))
+        ? positiveInteger(input.documentChapterCount) || DEFAULT_DOCUMENT_CHAPTER_COUNT
         : selected.length;
-      push(countedAdjustment(chapterCount, 1, 0.1, "chapter", "chapters"), serviceTag);
+      push(countedAdjustment(chapterCount, 1, 0.2, "chapter", "chapters"), serviceTag);
     }
 
     if (serviceTag === "powerpoint-preparation") {
