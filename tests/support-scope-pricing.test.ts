@@ -1,8 +1,8 @@
 import { describe, expect, it } from "bun:test";
 
 import { estimateSupportCostLocal } from "../src/modules/support/cost-estimation";
-import { bodyWithAuthoritativeEstimate, requestEstimateInputFromBody } from "../src/modules/support/request-helpers";
-import { calculatePaymentAmount } from "../src/modules/support/shared/payments";
+import { bodyWithAuthoritativeEstimate, requestEstimateInput, requestEstimateInputFromBody } from "../src/modules/support/request-helpers";
+import { buildDraftPayload, calculatePaymentAmount } from "../src/modules/support/shared/payments";
 
 describe("support scope pricing", () => {
 	it("accumulates countable service scope item by item", () => {
@@ -60,5 +60,49 @@ describe("support scope pricing", () => {
 
 		expect(pricingBody.costEstimate.total).toBe(57.2);
 		expect(calculatePaymentAmount(pricingBody)).toBe(57.2);
+	});
+
+	it("accumulates multiple priced services instead of only the first", () => {
+		const estimate = estimateSupportCostLocal({
+			serviceTags: ["proposal-review", "citation-integrity"],
+		});
+
+		expect(estimate.breakdown.slice(0, 2).map((item) => item.cost)).toEqual([120, 90]);
+		expect(estimate.range.min).toBe(105);
+	});
+
+	it("keeps nested camelCase scope when drafts are saved and re-estimated", () => {
+		const draftPayload = buildDraftPayload({
+			serviceTags: ["data-analysis"],
+			dataAnalysisConfig: {
+				analysisTypes: ["descriptive", "regression"],
+				outputFormats: ["tables", "charts", "report"],
+			},
+		});
+		const input = requestEstimateInput({
+			service_tags: ["data-analysis"],
+			draft_payload: draftPayload,
+		});
+
+		expect(draftPayload.data_analysis_config).toBeTruthy();
+		expect(input.analysisTypeCount).toBe(2);
+		expect(input.outputFormatCount).toBe(3);
+		expect(estimateSupportCostLocal(input).range.min).toBe(162.5);
+	});
+
+	it("uses nested chapters when a saved draft has an empty root chapter list", () => {
+		const draftPayload = buildDraftPayload({
+			serviceTags: ["chapter-editing"],
+			documentConfig: {
+				selectedChapters: ["Chapter 1", "Chapter 2", "Chapter 3"],
+			},
+		});
+		const input = requestEstimateInput({
+			service_tags: ["chapter-editing"],
+			draft_payload: { ...draftPayload, selectedChapters: [] },
+		});
+
+		expect(input.selectedChapters).toHaveLength(3);
+		expect(estimateSupportCostLocal(input).range.min).toBe(108);
 	});
 });

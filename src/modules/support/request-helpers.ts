@@ -28,11 +28,9 @@ function scopePricingFields(source: Record<string, any>) {
 	const documentConfig = objectRecord(source.document_config ?? source.documentConfig);
 	const research = objectRecord(source.research_config ?? source.researchConfig);
 	const citation = objectRecord(source.citation_config ?? source.citationConfig);
-	const selectedChapters = Array.isArray(source.selectedChapters)
-		? source.selectedChapters
-		: Array.isArray(documentConfig.selectedChapters)
-			? documentConfig.selectedChapters
-			: [];
+	const rootSelectedChapters = Array.isArray(source.selectedChapters) ? source.selectedChapters : [];
+	const nestedSelectedChapters = Array.isArray(documentConfig.selectedChapters) ? documentConfig.selectedChapters : [];
+	const selectedChapters = rootSelectedChapters.length > 0 ? rootSelectedChapters : nestedSelectedChapters;
 
 	return {
 		selectedChapters,

@@ -117,6 +117,20 @@ export function assertClientRequestEditable(request: Record<string, any>) {
 }
 
 export function buildDraftPayload(body: Record<string, any>) {
+	const presentationConfig = body.presentation_config ?? body.presentationConfig ?? null;
+	const fullProjectConfig = body.full_project_config ?? body.fullProjectConfig ?? null;
+	const dataAnalysisConfig = body.data_analysis_config ?? body.dataAnalysisConfig ?? null;
+	const documentConfig = body.document_config ?? body.documentConfig ?? null;
+	const researchConfig = body.research_config ?? body.researchConfig ?? null;
+	const citationConfig = body.citation_config ?? body.citationConfig ?? null;
+	const supervisorConfig = body.supervisor_config ?? body.supervisorConfig ?? null;
+	const assignmentConfig = body.assignment_config ?? body.assignmentConfig ?? null;
+	const rootSelectedChapters = Array.isArray(body.selectedChapters) ? body.selectedChapters : [];
+	const nestedSelectedChapters = documentConfig && Array.isArray(documentConfig.selectedChapters)
+		? documentConfig.selectedChapters
+		: [];
+	const selectedChapters = rootSelectedChapters.length > 0 ? rootSelectedChapters : nestedSelectedChapters;
+
 	return {
 		serviceCategory: Array.isArray(body.serviceTags) ? body.serviceTags[0] ?? "" : "",
 		subServices: Array.isArray(body.serviceTags) ? body.serviceTags.slice(1) : [],
@@ -145,7 +159,7 @@ export function buildDraftPayload(body: Record<string, any>) {
 		paymentMethod: body.paymentMethod ?? "",
 		depositPercent: 100,
 		scopeType: body.scopeType ?? "",
-		selectedChapters: Array.isArray(body.selectedChapters) ? body.selectedChapters : [],
+		selectedChapters,
 		dataCollectionOwner: body.dataCollectionOwner ?? "",
 		analysisOwner: body.analysisOwner ?? "",
 		includeSlides: body.includeSlides ?? false,
@@ -157,16 +171,16 @@ export function buildDraftPayload(body: Record<string, any>) {
 		methodology: body.methodology ?? null,
 		plagiarismThreshold: body.plagiarismThreshold ?? null,
 		assignmentInstructions: body.assignmentInstructions ?? null,
-		presentation_config: body.presentation_config ?? null,
-		full_project_config: body.full_project_config ?? null,
-		data_analysis_config: body.data_analysis_config ?? null,
-		document_config: body.document_config ?? null,
-		research_config: body.research_config ?? null,
-		citation_config: body.citation_config ?? null,
-		supervisor_config: body.supervisor_config ?? null,
+		presentation_config: presentationConfig,
+		full_project_config: fullProjectConfig,
+		data_analysis_config: dataAnalysisConfig,
+		document_config: documentConfig,
+		research_config: researchConfig,
+		citation_config: citationConfig,
+		supervisor_config: supervisorConfig,
 		slideCount: body.slideCount ?? null,
 		assignment_config:
-			body.assignment_config ??
+			assignmentConfig ??
 			(body.assignmentInstructions ? { instructions: body.assignmentInstructions } : null),
 		costEstimate: body.costEstimate ?? null,
 	};
