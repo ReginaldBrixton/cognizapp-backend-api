@@ -17,6 +17,7 @@ import { projectDashboardRoutes } from "../modules/project-dashboard/routes";
 import { diagramRoutes } from "../modules/project-diagram/routes";
 import { documentCommentRoutes } from "../modules/project-document-comments/routes";
 import { documentRoutes } from "../modules/project-documents/routes";
+import { formRoutes, publicFormRoutes } from "../modules/project-forms/routes";
 import { noteRoutes } from "../modules/project-notes/routes";
 import { slideRoutes } from "../modules/project-slides/routes";
 import { taskRoutes } from "../modules/project-tasks/routes";
@@ -69,6 +70,17 @@ function redactLogPreview(value: string) {
   return value
     .replace(/("?(?:password|token|secret|key|authorization)"?\s*:\s*)"[^"]*"/gi, '$1"[redacted]"')
     .replace(/(Bearer\s+)[A-Za-z0-9._-]+/gi, "$1[redacted]");
+}
+
+function redactLogPath(pathname: string) {
+  return pathname.replace(
+    /\/api\/public\/forms\/[a-f0-9]{32,64}(?=\/|$)/i,
+    "/api/public/forms/:shareToken",
+  );
+}
+
+function shouldLogRequestBody(pathname: string) {
+  return !pathname.includes("/forms");
 }
 
 function logApiEvent(event: string, payload: Record<string, unknown>) {
@@ -149,14 +161,20 @@ export async function createApp() {
     .onBeforeHandle(async ({ request }) => {
       requestStartTimes.set(request, Date.now());
       const url = new URL(request.url);
+      const logPath = redactLogPath(url.pathname);
       logApiEvent("api.request.start", {
         method: request.method,
-        path: url.pathname,
+        path: logPath,
         query: url.search || "",
         userId: getLoggedUserId(request),
       });
-      console.log(`\n[API →] ${request.method} ${url.pathname}${url.search}`);
-      if (request.method !== "GET" && request.method !== "HEAD" && request.method !== "OPTIONS") {
+      console.log(`\n[API →] ${request.method} ${logPath}${url.search}`);
+      if (
+        request.method !== "GET" &&
+        request.method !== "HEAD" &&
+        request.method !== "OPTIONS" &&
+        shouldLogRequestBody(url.pathname)
+      ) {
         try {
           const cloned = request.clone();
           const body = await cloned.text();
@@ -164,7 +182,7 @@ export async function createApp() {
             const preview = body.length > 300 ? `${body.substring(0, 300)}...` : body;
             logApiEvent("api.request.body_preview", {
               method: request.method,
-              path: url.pathname,
+              path: logPath,
               userId: getLoggedUserId(request),
               preview: redactLogPreview(preview),
             });
@@ -179,11 +197,12 @@ export async function createApp() {
       const start = requestStartTimes.get(request);
       const duration = start ? Date.now() - start : 0;
       const url = new URL(request.url);
+      const logPath = redactLogPath(url.pathname);
       const statusStr = String(set.status || "200");
       const statusCode = parseInt(statusStr, 10);
       logApiEvent("api.request.finish", {
         method: request.method,
-        path: url.pathname,
+        path: logPath,
         statusCode,
         outcome: statusCode >= 400 ? "failed" : statusCode >= 300 ? "redirect" : "ok",
         durationMs: duration,
@@ -197,7 +216,7 @@ export async function createApp() {
       });
       const statusColor = statusCode >= 400 ? "❌" : statusCode >= 300 ? "↗️" : "✅";
       console.log(
-        `[API ${statusColor}] ${request.method} ${url.pathname} → ${statusCode} (${duration}ms)`,
+        `[API ${statusColor}] ${request.method} ${logPath} → ${statusCode} (${duration}ms)`,
       );
     })
     .get("/", () => ok({ status: "ok", message: "CognizApp Users API is running" }))
@@ -226,6 +245,8 @@ export async function createApp() {
     .use(documentRoutes)
     .use(documentCommentRoutes)
     .use(slideRoutes)
+    .use(formRoutes)
+    .use(publicFormRoutes)
     .use(noteRoutes)
     .use(taskRoutes)
     .use(taskListRoutes)
