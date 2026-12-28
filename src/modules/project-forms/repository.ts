@@ -201,17 +201,32 @@ export const formRepository = {
     const db = getDb();
     const safeBatchSize = Math.max(1, Math.min(500, batchSize));
     const responses: ProjectFormResponse[] = [];
+    let cursor: { submittedAt: Date; id: string } | null = null;
 
     while (true) {
-      const rows = await db`
-        SELECT * FROM project_form_responses
-        WHERE form_id = ${formId}
-        ORDER BY submitted_at DESC
-        LIMIT ${safeBatchSize}
-        OFFSET ${responses.length}
-      `;
+      const rows: Record<string, unknown>[] = cursor
+        ? await db`
+          SELECT * FROM project_form_responses
+          WHERE form_id = ${formId}
+          AND (submitted_at, id) < (${cursor.submittedAt}::timestamptz, ${cursor.id}::uuid)
+          ORDER BY submitted_at DESC, id DESC
+          LIMIT ${safeBatchSize}
+        `
+        : await db`
+          SELECT * FROM project_form_responses
+          WHERE form_id = ${formId}
+          ORDER BY submitted_at DESC, id DESC
+          LIMIT ${safeBatchSize}
+        `;
       responses.push(...rows.map((row) => this.mapRowToResponse(row)));
       if (rows.length < safeBatchSize) break;
+
+      const last = rows[rows.length - 1];
+      cursor = {
+        submittedAt:
+          last.submitted_at instanceof Date ? last.submitted_at : new Date(String(last.submitted_at)),
+        id: String(last.id),
+      };
     }
 
     return responses;

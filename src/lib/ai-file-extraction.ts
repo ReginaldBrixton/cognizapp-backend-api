@@ -104,6 +104,8 @@ function extractDocxText(buffer: Buffer) {
   const footnotesXml = entries.get("word/footnotes.xml") ?? "";
   const endnotesXml = entries.get("word/endnotes.xml") ?? "";
 
+  if (!documentXml) return "";
+
   return [
     documentXml ? "Document text:\n" + wordXmlToText(documentXml) : "",
     commentsXml ? "Reviewer comments:\n" + wordXmlToText(commentsXml) : "",
