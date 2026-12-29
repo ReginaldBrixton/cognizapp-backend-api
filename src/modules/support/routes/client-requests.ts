@@ -107,7 +107,7 @@ export const clientRequestRoutes = new Elysia()
     const [stats] = await db`
       SELECT
         COUNT(*)::int AS total_requests,
-        COUNT(*) FILTER (WHERE status IN ('submitted', 'payment_pending', 'admin_review', 'under_review', 'in_progress', 'revision_requested', 'revision_in_progress', 'work_ready'))::int AS active_requests,
+        COUNT(*) FILTER (WHERE status IN ('submitted', 'payment_pending', 'payment_failed', 'ai_reviewed', 'admin_review', 'needs_user_info', 'needs_info', 'quote_sent', 'quoted', 'awaiting_deposit', 'accepted', 'under_review', 'in_progress', 'error_resend_required', 'revision_requested', 'revision_in_progress', 'work_ready'))::int AS active_requests,
         COUNT(*) FILTER (WHERE COALESCE(payment_status, 'unpaid') IN ('unpaid', 'failed', 'deposit_required', 'final_payment_required'))::int AS unpaid_requests,
         COUNT(*) FILTER (WHERE created_at >= NOW() - INTERVAL '7 days')::int AS recent_activity_count,
         COUNT(*) FILTER (WHERE status = 'draft')::int AS draft_requests,
